@@ -1,8 +1,7 @@
+import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
-  ClipboardList,
   LayoutDashboard,
-  type LucideIcon,
   Package,
   Settings,
   ShoppingCart,
@@ -18,12 +17,10 @@ export const navIcons: Record<AppNavHref, LucideIcon> = {
   "/dashboard": LayoutDashboard,
   "/finance": Wallet,
   "/inventory": Warehouse,
-  "/invoices": ClipboardList,
-  "/orders": ClipboardList,
-  "/pos": ShoppingCart,
   "/products": Package,
   "/purchases": Truck,
   "/reports": BarChart3,
+  "/sales": ShoppingCart,
   "/settings": Settings,
   "/suppliers": Truck,
 };

@@ -1,25 +1,25 @@
 "use client";
 
+import type {
+  ComponentProps,
+  ComponentType,
+  CSSProperties,
+  ReactNode,
+} from "react";
 import {
-  type ComponentProps,
-  type ComponentType,
-  type CSSProperties,
   createContext,
-  type ReactNode,
   useContext,
   useEffect,
   useId,
   useMemo,
   useRef,
 } from "react";
-import {
-  type DefaultLegendContentProps,
-  type DefaultTooltipContentProps,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  type TooltipValueType,
+import type {
+  DefaultLegendContentProps,
+  DefaultTooltipContentProps,
+  TooltipValueType,
 } from "recharts";
+import { Legend, ResponsiveContainer, Tooltip } from "recharts";
 
 import { cn } from "@/lib/utils";
 
@@ -72,13 +72,13 @@ function ChartContainer({
   };
 }) {
   const uniqueId = useId();
-  const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`;
+  const chartId = `chart-${id ?? uniqueId.replace(/:/gu, "")}`;
 
   return (
     <ChartContext.Provider value={{ config }}>
       <div
         className={cn(
-          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-sector]:outline-hidden [&_.recharts-surface]:outline-hidden",
+          "[&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border flex aspect-video justify-center text-xs [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
           className
         )}
         data-chart={chartId}
@@ -99,7 +99,7 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
 
   const css = useMemo(() => {
     const colorConfig = Object.entries(config).filter(
-      ([, config]) => config.theme ?? config.color
+      ([, itemConfig]) => itemConfig.theme ?? itemConfig.color
     );
 
     if (!colorConfig.length) {
@@ -178,7 +178,7 @@ function TooltipPayloadItem({
   return (
     <div
       className={cn(
-        "flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
+        "[&>svg]:text-muted-foreground flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5",
         indicator === "dot" && "items-center"
       )}
       key={key}
@@ -223,8 +223,8 @@ function TooltipPayloadItem({
                 {itemConfig?.label ?? item.name}
               </span>
             </div>
-            {item.value != null && (
-              <span className="font-medium font-mono text-foreground tabular-nums">
+            {item.value !== null && item.value !== undefined && (
+              <span className="text-foreground font-mono font-medium tabular-nums">
                 {typeof item.value === "number"
                   ? item.value.toLocaleString()
                   : String(item.value)}
@@ -309,11 +309,11 @@ function ChartTooltipContent({
   return (
     <div
       className={cn(
-        "grid min-w-32 items-start gap-1.5 rounded-xl bg-popover px-2.5 py-1.5 text-popover-foreground text-xs shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10",
+        "bg-popover text-popover-foreground ring-foreground/5 dark:ring-foreground/10 grid min-w-32 items-start gap-1.5 rounded-xl px-2.5 py-1.5 text-xs shadow-lg ring-1",
         className
       )}
     >
-      {nestLabel ? null : tooltipLabel}
+      {nestLabel ? null : (tooltipLabel ?? null)}
       <div className="grid gap-1.5">
         {payload
           .filter((item) => item.type !== "none")
@@ -374,7 +374,7 @@ function ChartLegendContent({
           return (
             <div
               className={cn(
-                "flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
+                "[&>svg]:text-muted-foreground flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3"
               )}
               key={key}
             >

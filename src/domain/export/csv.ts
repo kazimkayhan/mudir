@@ -1,4 +1,4 @@
-const CSV_ESCAPE_REGEX = /[",\n\r]/;
+const CSV_ESCAPE_REGEX = /[",\n\r]/u;
 
 export function escapeCsvCell(
   value: string | number | null | undefined
@@ -8,7 +8,7 @@ export function escapeCsvCell(
   }
   const text = String(value);
   if (CSV_ESCAPE_REGEX.test(text)) {
-    return `"${text.replace(/"/g, '""')}"`;
+    return `"${text.replace(/"/gu, '""')}"`;
   }
   return text;
 }

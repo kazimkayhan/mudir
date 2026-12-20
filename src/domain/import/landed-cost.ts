@@ -25,3 +25,14 @@ export function landedUnitCost(
   }
   return unitCost + allocatedCost / quantity;
 }
+
+/** Apply shipment overhead to purchase line unit costs (by line value share). */
+export function applyLandedCostsToLines(
+  lines: { quantity: number; unitCost: number }[],
+  shipmentCosts: number
+): number[] {
+  const allocated = allocateLandedCostByValue(lines, shipmentCosts);
+  return lines.map((line, index) =>
+    landedUnitCost(line.unitCost, line.quantity, allocated[index] ?? 0)
+  );
+}

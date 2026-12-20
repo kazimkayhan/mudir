@@ -5,18 +5,18 @@ import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 import { exportSuppliersCsv } from "@/bridge/data-export";
-import { listPurchasesForSupplier, type PurchaseRow } from "@/bridge/purchases";
+import type { PurchaseRow } from "@/bridge/purchases";
+import { listPurchasesForSupplier } from "@/bridge/purchases";
+import type { SupplierRow } from "@/bridge/suppliers";
 import {
   deleteSupplier,
   insertSupplier,
   listSuppliers,
-  type SupplierRow,
   updateSupplier,
 } from "@/bridge/suppliers";
 import { PageTitle } from "@/components/app-icons";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
-import { useModuleTour } from "@/components/onboarding/use-module-tour";
 import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -33,13 +33,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -48,14 +41,26 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import type { MoneyByCurrency } from "@/domain/money/currency";
+import {
+  addMoneyByCurrency,
+  emptyMoneyByCurrency,
+  parseCurrency,
+} from "@/domain/money/currency";
 import { useI18n } from "@/i18n/hooks";
 import { toastSuccess, toastTranslatedError } from "@/lib/app-toast";
-import { formatDate, formatMoney } from "@/lib/format";
+import {
+  currencyLabel,
+  formatDate,
+  formatMoney,
+  formatMoneyByCurrency,
+} from "@/lib/format";
 import { confirmAction } from "@/lib/native-dialog";
 import { isMudirDesktop } from "@/lib/runtime";
 import { translateError } from "@/lib/translate-error";
 
-type SupplierWithAp = SupplierRow & { apBalance: number };
+/** What we owe the supplier, kept in each bill's own currency. */
+type SupplierWithAp = SupplierRow & { apBalance: MoneyByCurrency };
 
 function purchaseBalance(purchase: PurchaseRow): number {
   return (
@@ -64,8 +69,7 @@ function purchaseBalance(purchase: PurchaseRow): number {
 }
 
 export function SuppliersClient() {
-  const { t, locale } = useI18n();
-  useModuleTour();
+  const { t } = useI18n();
   const nameId = useId();
   const phoneId = useId();
   const emailId = useId();
@@ -77,7 +81,6 @@ export function SuppliersClient() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [country, setCountry] = useState("");
-  const [currency, setCurrency] = useState<"AFN" | "USD">("USD");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
   const [leadTimeDays, setLeadTimeDays] = useState(0);
@@ -92,10 +95,14 @@ export function SuppliersClient() {
       const withAp = await Promise.all(
         rows.map(async (supplier) => {
           const supplierPurchases = await listPurchasesForSupplier(supplier.id);
-          const apBalance = supplierPurchases.reduce(
-            (sum, purchase) => sum + purchaseBalance(purchase),
-            0
-          );
+          let apBalance = emptyMoneyByCurrency();
+          for (const purchase of supplierPurchases) {
+            apBalance = addMoneyByCurrency(
+              apBalance,
+              parseCurrency(purchase.currency_code),
+              purchaseBalance(purchase)
+            );
+          }
           return { ...supplier, apBalance };
         })
       );
@@ -113,7 +120,6 @@ export function SuppliersClient() {
     setName("");
     setPhone("");
     setCountry("");
-    setCurrency("USD");
     setEmail("");
     setAddress("");
     setLeadTimeDays(0);
@@ -131,7 +137,6 @@ export function SuppliersClient() {
     setName(supplier.name);
     setPhone(supplier.phone ?? "");
     setCountry(supplier.country ?? "");
-    setCurrency((supplier.currency as "AFN" | "USD" | null) ?? "USD");
     setEmail(supplier.email ?? "");
     setAddress(supplier.address ?? "");
     setLeadTimeDays(supplier.lead_time_days ?? 0);
@@ -147,7 +152,6 @@ export function SuppliersClient() {
         address,
         bankDetails,
         country,
-        currency,
         email,
         leadTimeDays: leadTimeDays > 0 ? leadTimeDays : undefined,
         name: name.trim(),
@@ -222,20 +226,6 @@ export function SuppliersClient() {
       header: t("suppliers.country"),
     },
     {
-      accessorKey: "currency",
-      cell: ({ getValue }) => {
-        const value = getValue() as string | null;
-        if (value === "AFN") {
-          return t("common.currency.afn");
-        }
-        if (value === "USD") {
-          return t("common.currency.usd");
-        }
-        return value ?? "—";
-      },
-      header: t("suppliers.currency"),
-    },
-    {
       accessorKey: "email",
       cell: ({ getValue }) => {
         const value = getValue() as string | null;
@@ -247,14 +237,16 @@ export function SuppliersClient() {
       accessorKey: "lead_time_days",
       cell: ({ getValue }) => {
         const value = getValue() as number | null;
-        return value == null ? "—" : String(value);
+        return value === null ? "—" : String(value);
       },
       header: t("suppliers.leadTimeDays"),
     },
     {
-      accessorKey: "apBalance",
-      cell: ({ getValue }) => formatMoney(getValue() as number, "USD", locale),
+      cell: ({ row }) =>
+        formatMoneyByCurrency(row.original.apBalance, formatMoney),
+      enableSorting: false,
       header: t("suppliers.apBalance"),
+      id: "apBalance",
     },
     {
       cell: ({ row }) => (
@@ -371,7 +363,7 @@ export function SuppliersClient() {
         </Card>
       )}
 
-      <p className="mt-4 text-muted-foreground text-sm">
+      <p className="text-muted-foreground mt-4 text-sm">
         <Link
           className="text-primary hover:underline"
           href="/purchases/import-shipments"
@@ -393,7 +385,7 @@ export function SuppliersClient() {
           </DialogHeader>
           <FieldGroup>
             <Field>
-              <Label htmlFor={nameId}>{t("validation.nameRequired")}</Label>
+              <Label htmlFor={nameId}>{t("common.name")}</Label>
               <Input
                 dir="auto"
                 id={nameId}
@@ -417,19 +409,24 @@ export function SuppliersClient() {
             <Field>
               <Label htmlFor={emailId}>{t("auth.email")}</Label>
               <Input
-                dir="auto"
+                autoComplete="off"
+                dir="ltr"
                 id={emailId}
                 onChange={(e) => {
                   setEmail(e.target.value);
                 }}
+                spellCheck={false}
                 type="email"
                 value={email}
               />
             </Field>
             <Field>
-              <Label>{t("suppliers.country")}</Label>
+              <Label htmlFor="suppliers-suppliers-country">
+                {t("suppliers.country")}
+              </Label>
               <Input
                 dir="auto"
+                id="suppliers-suppliers-country"
                 onChange={(e) => {
                   setCountry(e.target.value);
                 }}
@@ -437,9 +434,12 @@ export function SuppliersClient() {
               />
             </Field>
             <Field>
-              <Label>{t("suppliers.address")}</Label>
+              <Label htmlFor="suppliers-suppliers-address">
+                {t("suppliers.address")}
+              </Label>
               <Textarea
                 dir="auto"
+                id="suppliers-suppliers-address"
                 onChange={(e) => {
                   setAddress(e.target.value);
                 }}
@@ -448,38 +448,23 @@ export function SuppliersClient() {
               />
             </Field>
             <Field>
-              <Label>{t("suppliers.currency")}</Label>
-              <Select
-                onValueChange={(value) => {
-                  setCurrency(value as "AFN" | "USD");
-                }}
-                value={currency}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="USD">
-                    {t("common.currency.usd")}
-                  </SelectItem>
-                  <SelectItem value="AFN">
-                    {t("common.currency.afn")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <Label>{t("suppliers.leadTimeDays")}</Label>
+              <Label htmlFor="suppliers-suppliers-leadTimeDays">
+                {t("suppliers.leadTimeDays")}
+              </Label>
               <NumberInput
+                id="suppliers-suppliers-leadTimeDays"
                 min={0}
                 onValueChange={setLeadTimeDays}
                 value={leadTimeDays}
               />
             </Field>
             <Field>
-              <Label>{t("suppliers.bankDetails")}</Label>
+              <Label htmlFor="suppliers-suppliers-bankDetails">
+                {t("suppliers.bankDetails")}
+              </Label>
               <Textarea
                 dir="auto"
+                id="suppliers-suppliers-bankDetails"
                 onChange={(e) => {
                   setBankDetails(e.target.value);
                 }}
@@ -546,14 +531,18 @@ export function SuppliersClient() {
                   <dt className="text-muted-foreground">
                     {t("suppliers.currency")}
                   </dt>
-                  <dd>{detailSupplier.currency ?? "—"}</dd>
+                  <dd>
+                    {detailSupplier.currency
+                      ? currencyLabel(parseCurrency(detailSupplier.currency))
+                      : "—"}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">
                     {t("suppliers.leadTimeDays")}
                   </dt>
                   <dd>
-                    {detailSupplier.lead_time_days == null
+                    {detailSupplier.lead_time_days === null
                       ? "—"
                       : detailSupplier.lead_time_days}
                   </dd>
@@ -563,7 +552,10 @@ export function SuppliersClient() {
                     {t("suppliers.apBalance")}
                   </dt>
                   <dd>
-                    {formatMoney(detailSupplier.apBalance, "USD", locale)}
+                    {formatMoneyByCurrency(
+                      detailSupplier.apBalance,
+                      formatMoney
+                    )}
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
@@ -605,19 +597,17 @@ export function SuppliersClient() {
                           <TableCell>
                             {formatMoney(
                               purchase.total_cost,
-                              purchase.currency_code as "AFN" | "USD",
-                              locale
+                              parseCurrency(purchase.currency_code)
                             )}
                           </TableCell>
                           <TableCell>
                             {formatMoney(
                               purchaseBalance(purchase),
-                              purchase.currency_code as "AFN" | "USD",
-                              locale
+                              parseCurrency(purchase.currency_code)
                             )}
                           </TableCell>
                           <TableCell>
-                            {formatDate(purchase.created_at, locale)}
+                            {formatDate(purchase.created_at)}
                           </TableCell>
                         </TableRow>
                       ))}

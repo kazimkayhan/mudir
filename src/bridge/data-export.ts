@@ -33,7 +33,6 @@ export async function exportCustomersCsv(): Promise<void> {
       "license_number",
       "city",
       "email",
-      "credit_limit",
       "address",
       "note",
     ],
@@ -44,7 +43,6 @@ export async function exportCustomersCsv(): Promise<void> {
       c.license_number,
       c.city,
       c.email,
-      c.credit_limit,
       c.address,
       c.note,
     ])

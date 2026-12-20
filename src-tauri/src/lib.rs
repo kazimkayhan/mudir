@@ -4,12 +4,12 @@
 // نوع خطای ساخت‌یافته استفاده کنید تا فرانت بتواند `{ ok, code?, message? }` را map کند؛
 // فعلاً `greet` فقط نمونه است.
 mod backup;
+mod db_tx;
 mod google_drive;
-mod license;
 
+use base64::Engine;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-use base64::Engine;
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -27,19 +27,6 @@ fn ping_data_layer() -> DataLayerPing {
   }
 }
 
-#[tauri::command]
-fn copy_company_asset(
-  app: tauri::AppHandle,
-  source_path: String,
-  file_name: String,
-) -> Result<String, String> {
-  let company_dir = resolve_app_data_root(&app)?.join("company");
-  std::fs::create_dir_all(&company_dir).map_err(|e| format!("create company dir: {e}"))?;
-  let dest = company_dir.join(&file_name);
-  std::fs::copy(&source_path, &dest).map_err(|e| format!("copy asset: {e}"))?;
-  Ok(dest.to_string_lossy().into_owned())
-}
-
 fn mime_for_path(path: &Path) -> &'static str {
   match path
     .extension()
@@ -47,7 +34,7 @@ fn mime_for_path(path: &Path) -> &'static str {
     .map(str::to_ascii_lowercase)
     .as_deref()
   {
-    Some("jpg") | Some("jpeg") => "image/jpeg",
+    Some("jpg" | "jpeg") => "image/jpeg",
     Some("webp") => "image/webp",
     Some("pdf") => "application/pdf",
     _ => "image/png",
@@ -62,7 +49,10 @@ fn read_file_base64(path: String) -> Result<String, String> {
   }
   let bytes = std::fs::read(file_path).map_err(|e| format!("read file: {e}"))?;
   let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-  Ok(format!("data:{};base64,{encoded}", mime_for_path(file_path)))
+  Ok(format!(
+    "data:{};base64,{encoded}",
+    mime_for_path(file_path)
+  ))
 }
 
 #[tauri::command]
@@ -106,7 +96,6 @@ pub(crate) fn resolve_mudir_db_path(app: &tauri::AppHandle) -> Result<PathBuf, S
 
 pub(crate) fn resolve_app_data_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   if let Some(path) = preferred_windows_data_root() {
-    std::fs::create_dir_all(&path).map_err(|e| format!("create app data dir: {e}"))?;
     return Ok(path);
   }
 
@@ -116,20 +105,24 @@ pub(crate) fn resolve_app_data_root(app: &tauri::AppHandle) -> Result<PathBuf, S
     .map_err(|e| format!("resolve app data dir: {e}"))
 }
 
+/// `D:\MudirData` keeps data off the system drive, so a Windows reinstall
+/// does not wipe it. PCs without a usable D: drive fall back to the app config
+/// folder instead of failing to start.
 fn preferred_windows_data_root() -> Option<PathBuf> {
-  if cfg!(target_os = "windows") {
-    return Some(PathBuf::from(r"D:\MudirData"));
+  if !cfg!(target_os = "windows") {
+    return None;
   }
-  None
+  let root = PathBuf::from(r"D:\MudirData");
+  std::fs::create_dir_all(&root).ok()?;
+  Some(root)
 }
 
-fn ensure_preferred_windows_data_root() -> Result<(), String> {
-  if let Some(root) = preferred_windows_data_root() {
-    std::fs::create_dir_all(&root)
-      .map_err(|e| format!("create data dir {}: {e}", root.display()))?;
-  }
-  Ok(())
+fn sqlite_uri_for_path(path: &Path) -> String {
+  let normalized = path.to_string_lossy().replace('\\', "/");
+  format!("sqlite:{normalized}")
 }
+
+const DEFAULT_DB_URI: &str = "sqlite:mudir.db";
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -141,27 +134,50 @@ struct StoragePaths {
   legacy_database_path: Option<String>,
 }
 
+/// Marker in the app config folder recording that this PC keeps its data on D:.
+const DATA_ROOT_MARKER: &str = "data-root-d-drive";
+
+/// Refuses to start on a second, empty database when the D: data drive that
+/// held this store's data is not reachable (unplugged or not yet mounted).
+/// PCs that never had a usable D: drive keep using the app config folder.
+fn ensure_data_root_available(app: &tauri::AppHandle) -> Result<(), String> {
+  let marker = app
+    .path()
+    .resolve(DATA_ROOT_MARKER, tauri::path::BaseDirectory::AppConfig)
+    .map_err(|e| format!("resolve data root marker: {e}"))?;
+  if preferred_windows_data_root().is_some() {
+    if !marker.exists() {
+      if let Some(parent) = marker.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create config dir: {e}"))?;
+      }
+      std::fs::write(&marker, r"D:\MudirData")
+        .map_err(|e| format!("write data root marker: {e}"))?;
+    }
+    return Ok(());
+  }
+  if marker.exists() {
+    // Translated by the frontend (`fa-AF.json`).
+    return Err("storage.dataDriveMissing".into());
+  }
+  Ok(())
+}
+
 #[tauri::command]
 fn get_database_uri(app: tauri::AppHandle) -> Result<String, String> {
+  ensure_data_root_available(&app)?;
   Ok(get_storage_paths(app)?.database_uri)
 }
 
 #[tauri::command]
 fn get_storage_paths(app: tauri::AppHandle) -> Result<StoragePaths, String> {
-  let database_uri = if cfg!(target_os = "windows") {
-    let path = PathBuf::from(r"D:\MudirData\mudir.db");
-    if let Some(parent) = path.parent() {
-      std::fs::create_dir_all(parent).map_err(|e| format!("create D drive data dir: {e}"))?;
-    }
-    migrate_legacy_db_to_d_drive(&app, &path)?;
-    "sqlite:D:/MudirData/mudir.db".to_string()
-  } else {
-    "sqlite:mudir.db".to_string()
-  };
-
   let data_root = resolve_app_data_root(&app)?;
   let database_path = resolve_mudir_db_path(&app)?;
   let backups_dir = data_root.join("backups");
+  let database_uri = if preferred_windows_data_root().is_some() {
+    sqlite_uri_for_path(&database_path)
+  } else {
+    DEFAULT_DB_URI.to_string()
+  };
 
   let legacy_database_path = app
     .path()
@@ -200,7 +216,41 @@ fn migrate_legacy_db_to_d_drive(app: &tauri::AppHandle, d_drive_db: &Path) -> Re
   sqlite_backup_to(&legacy_db, &d_drive_db.to_path_buf())
 }
 
-pub(crate) const EXPECTED_SCHEMA_VERSION: i64 = 24;
+/// Copies the database aside before the SQL plugin applies pending migrations
+/// (some migrations drop tables). Runs at startup, before the webview loads
+/// the database. A failed backup is logged and does not block startup.
+fn backup_before_pending_migrations(app: &tauri::AppHandle) {
+  if ensure_data_root_available(app).is_err() {
+    return;
+  }
+  let Ok(db_path) = resolve_mudir_db_path(app) else {
+    return;
+  };
+  if !db_path.exists() {
+    return;
+  }
+  let Ok(version) = read_schema_version(&db_path) else {
+    return;
+  };
+  if version >= EXPECTED_SCHEMA_VERSION {
+    return;
+  }
+  let result = resolve_app_data_root(app).and_then(|root| {
+    let dir = root.join("backups");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("create backups dir: {e}"))?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    sqlite_backup_to(
+      &db_path,
+      &dir.join(format!("pre-migration-v{version}-{stamp}.db")),
+    )
+  });
+  if let Err(error) = result {
+    eprintln!("pre-migration backup failed: {error}");
+  }
+}
+
+/// Must equal the highest migration version in [`sql_migrations`] (checked by a test).
+pub(crate) const EXPECTED_SCHEMA_VERSION: i64 = 28;
 
 pub(crate) fn read_schema_version(db_path: &PathBuf) -> Result<i64, String> {
   if !db_path.exists() {
@@ -221,8 +271,8 @@ pub(crate) fn read_schema_version(db_path: &PathBuf) -> Result<i64, String> {
 pub(crate) fn sqlite_backup_to(src: &PathBuf, dest: &PathBuf) -> Result<(), String> {
   let src_conn = rusqlite::Connection::open(src).map_err(|e| e.to_string())?;
   let mut dest_conn = rusqlite::Connection::open(dest).map_err(|e| e.to_string())?;
-  let backup = rusqlite::backup::Backup::new(&src_conn, &mut dest_conn)
-    .map_err(|e| e.to_string())?;
+  let backup =
+    rusqlite::backup::Backup::new(&src_conn, &mut dest_conn).map_err(|e| e.to_string())?;
   backup
     .run_to_completion(500, std::time::Duration::from_millis(250), None)
     .map_err(|e| e.to_string())?;
@@ -268,27 +318,11 @@ fn restore_mudir_database(app: tauri::AppHandle, src_path: String) -> Result<(),
 }
 
 #[tauri::command]
-fn get_license_status(app: tauri::AppHandle) -> license::LicenseStatus {
-  license::get_license_status(&app)
-}
-
-#[tauri::command]
-fn activate_license(app: tauri::AppHandle, key: String) -> Result<license::LicenseStatus, String> {
-  license::activate_license(&app, key)
-}
-
-#[tauri::command]
-fn clear_license(app: tauri::AppHandle) -> Result<(), String> {
-  license::clear_license(&app)
-}
-
-#[tauri::command]
 fn create_mudir_backup_bundle(
   app: tauri::AppHandle,
   dest_path: String,
-  company_name: String,
 ) -> Result<(), String> {
-  backup::create_mudir_backup_bundle(&app, Path::new(&dest_path), "manual", &company_name)
+  backup::create_mudir_backup_bundle(&app, Path::new(&dest_path), "manual")
 }
 
 #[tauri::command]
@@ -297,11 +331,8 @@ fn restore_mudir_backup_bundle(app: tauri::AppHandle, src_path: String) -> Resul
 }
 
 #[tauri::command]
-fn run_daily_backup_if_needed(
-  app: tauri::AppHandle,
-  company_name: String,
-) -> Result<Option<String>, String> {
-  backup::run_daily_backup_if_needed(&app, &company_name)
+fn run_daily_backup_if_needed(app: tauri::AppHandle) -> Result<Option<String>, String> {
+  backup::run_daily_backup_if_needed(&app)
 }
 
 #[tauri::command]
@@ -319,15 +350,10 @@ fn open_backup_folder(app: tauri::AppHandle) -> Result<(), String> {
   backup::open_backup_folder(&app)
 }
 
-/// اجرای حلقهٔ رویداد Tauri.
-///
-/// # Errors
-/// در صورت شکست راه‌اندازی یا اجرای runtime برمی‌گردد.
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() -> tauri::Result<()> {
-  ensure_preferred_windows_data_root().map_err(std::io::Error::other)?;
-
-  let sql_migrations = vec![
+/// Authoritative schema migrations (`tauri-plugin-sql` / sqlx).
+#[allow(clippy::too_many_lines)]
+fn sql_migrations() -> Vec<Migration> {
+  vec![
     Migration {
       version: 1,
       description: "init_products",
@@ -877,43 +903,101 @@ pub fn run() -> tauri::Result<()> {
     UPDATE schema_meta SET value = '24' WHERE key = 'version';",
       kind: MigrationKind::Up,
     },
-  ];
+    Migration {
+      version: 25,
+      description: "drop_invoices",
+      sql: "DROP TABLE IF EXISTS invoice_item_batches;
+    DROP TABLE IF EXISTS invoice_payments;
+    DROP TABLE IF EXISTS invoice_items;
+    DROP TABLE IF EXISTS invoices;
+    UPDATE schema_meta SET value = '25' WHERE key = 'version';",
+      kind: MigrationKind::Up,
+    },
+    Migration {
+      version: 26,
+      description: "sales_partial_payments",
+      sql: "ALTER TABLE sales ADD COLUMN balance_due REAL NOT NULL DEFAULT 0;
+    ALTER TABLE sales ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'paid';
+    UPDATE sales SET balance_due = 0, payment_status = 'paid';
+    UPDATE schema_meta SET value = '26' WHERE key = 'version';",
+      kind: MigrationKind::Up,
+    },
+    Migration {
+      version: 27,
+      description: "usd_afn_currency",
+      // Every money row keeps its own currency and the typed USD rate
+      // (afghani per dollar). `exchange_rate` stays "afghani per one unit of
+      // currency_code", so SUM(amount * exchange_rate) is always afghani.
+      sql: "ALTER TABLE sales ADD COLUMN usd_rate REAL;
+    ALTER TABLE sale_items ADD COLUMN price_currency TEXT NOT NULL DEFAULT 'AFN';
+    ALTER TABLE sale_items ADD COLUMN original_unit_price REAL;
+    ALTER TABLE sale_items ADD COLUMN unit_cost REAL;
+    ALTER TABLE payments ADD COLUMN exchange_rate REAL NOT NULL DEFAULT 1;
+    ALTER TABLE payments ADD COLUMN applied_amount REAL;
+    ALTER TABLE purchases ADD COLUMN usd_rate REAL;
+    ALTER TABLE purchase_payments ADD COLUMN applied_amount REAL;
+    ALTER TABLE online_orders ADD COLUMN usd_rate REAL;
+    ALTER TABLE online_order_items ADD COLUMN price_currency TEXT NOT NULL DEFAULT 'AFN';
+    ALTER TABLE online_order_items ADD COLUMN original_unit_price REAL;
+    UPDATE products SET currency = 'AFN' WHERE currency IS NULL OR currency NOT IN ('AFN', 'USD');
+    UPDATE sale_items SET original_unit_price = unit_price;
+    UPDATE sale_items SET unit_cost = COALESCE(
+      (SELECT SUM(sib.quantity * ib.unit_cost)
+         FROM sale_item_batches sib
+         INNER JOIN inventory_batches ib ON ib.id = sib.batch_id
+        WHERE sib.sale_item_id = sale_items.id) / NULLIF(sale_items.quantity, 0),
+      (SELECT p.cost_price FROM products p WHERE p.id = sale_items.product_id),
+      0);
+    UPDATE payments SET applied_amount = amount;
+    UPDATE purchase_payments SET applied_amount = amount;
+    UPDATE online_order_items SET original_unit_price = unit_price;
+    UPDATE schema_meta SET value = '27' WHERE key = 'version';",
+      kind: MigrationKind::Up,
+    },
+    Migration {
+      version: 28,
+      description: "owner_recovery_code",
+      // Licensing was removed; a forgotten owner password is now reset with a
+      // one-time recovery code shown at setup. Only its bcrypt hash is kept.
+      sql: "ALTER TABLE users ADD COLUMN recovery_code_hash TEXT;
+    UPDATE schema_meta SET value = '28' WHERE key = 'version';",
+      kind: MigrationKind::Up,
+    },
+  ]
+}
 
+/// اجرای حلقهٔ رویداد Tauri.
+///
+/// # Errors
+/// در صورت شکست راه‌اندازی یا اجرای runtime برمی‌گردد.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() -> tauri::Result<()> {
   tauri::Builder::default()
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_dialog::init())
-    .plugin(
-      {
-        let sql_migrations_for_d = sql_migrations
-          .iter()
-          .map(|migration| Migration {
-            version: migration.version,
-            description: migration.description,
-            sql: migration.sql,
-            kind: match migration.kind {
-              MigrationKind::Up => MigrationKind::Up,
-              MigrationKind::Down => MigrationKind::Down,
-            },
-          })
-          .collect();
-
-        tauri_plugin_sql::Builder::default()
-          .add_migrations("sqlite:mudir.db", sql_migrations)
-          .add_migrations("sqlite:D:/MudirData/mudir.db", sql_migrations_for_d)
-          .build()
-      },
-    )
+    .plugin({
+      let mut sql_plugin =
+        tauri_plugin_sql::Builder::default().add_migrations(DEFAULT_DB_URI, sql_migrations());
+      if let Some(root) = preferred_windows_data_root() {
+        sql_plugin = sql_plugin.add_migrations(
+          &sqlite_uri_for_path(&root.join("mudir.db")),
+          sql_migrations(),
+        );
+      }
+      sql_plugin.build()
+    })
+    .setup(|app| {
+      backup_before_pending_migrations(app.handle());
+      Ok(())
+    })
+    .manage(db_tx::DbTxState::default())
     .invoke_handler(tauri::generate_handler![
       greet,
       ping_data_layer,
-      copy_company_asset,
       copy_product_asset,
       read_file_base64,
       backup_mudir_database,
       restore_mudir_database,
-      get_license_status,
-      activate_license,
-      clear_license,
       create_mudir_backup_bundle,
       restore_mudir_backup_bundle,
       run_daily_backup_if_needed,
@@ -921,6 +1005,12 @@ pub fn run() -> tauri::Result<()> {
       set_auto_daily_backup,
       open_backup_folder,
       get_database_uri,
+      db_tx::db_tx_abort_all,
+      db_tx::db_tx_begin,
+      db_tx::db_tx_execute,
+      db_tx::db_tx_select,
+      db_tx::db_tx_commit,
+      db_tx::db_tx_rollback,
       get_storage_paths,
       google_drive::connect_google_drive,
       google_drive::disconnect_google_drive,
@@ -929,4 +1019,21 @@ pub fn run() -> tauri::Result<()> {
       google_drive::upload_backup_to_google_drive,
     ])
     .run(tauri::generate_context!())
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{sql_migrations, EXPECTED_SCHEMA_VERSION};
+
+  #[test]
+  fn expected_schema_version_matches_latest_migration() {
+    let latest = sql_migrations().iter().map(|m| m.version).max();
+    assert_eq!(latest, Some(EXPECTED_SCHEMA_VERSION));
+  }
+
+  #[test]
+  fn migration_versions_are_unique_and_ascending() {
+    let versions: Vec<i64> = sql_migrations().iter().map(|m| m.version).collect();
+    assert!(versions.windows(2).all(|pair| pair[0] < pair[1]));
+  }
 }

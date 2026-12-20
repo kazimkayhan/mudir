@@ -1,5 +1,4 @@
 use base64::Engine;
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -55,7 +54,7 @@ fn save_auth(app: &tauri::AppHandle, auth: &GoogleDriveAuth) -> Result<(), Strin
 
 fn pkce_pair() -> (String, String) {
   let mut bytes = [0_u8; 32];
-  rand::thread_rng().fill_bytes(&mut bytes);
+  rand::fill(&mut bytes);
   let verifier = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
   let digest = Sha256::digest(verifier.as_bytes());
   let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest);
@@ -86,16 +85,18 @@ fn wait_for_auth_code(timeout: Duration) -> Result<String, String> {
           query.split('&').find_map(|pair| {
             pair.strip_prefix("code=").map(|value| {
               urlencoding::decode(value)
-                .map(|decoded| decoded.into_owned())
+                .map(std::borrow::Cow::into_owned)
                 .map_err(|e| e.to_string())
             })
           })
         })
         .transpose()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.clone())?;
       let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n\
         <html><body><h1>Mudir connected to Google Drive</h1><p>You can close this tab.</p></body></html>";
-      stream.write_all(response.as_bytes()).map_err(|e| e.to_string())?;
+      stream
+        .write_all(response.as_bytes())
+        .map_err(|e| e.to_string())?;
       if let Some(code) = code {
         return Ok(code);
       }
@@ -142,7 +143,7 @@ async fn exchange_code(
     .to_string();
   let expires_in = body
     .get("expires_in")
-    .and_then(|v| v.as_i64())
+    .and_then(serde_json::Value::as_i64)
     .unwrap_or(3600);
   let expires_at = chrono::Utc::now().timestamp() + expires_in;
   Ok(GoogleDriveAuth {
@@ -179,7 +180,10 @@ async fn refresh_access_token(auth: &mut GoogleDriveAuth) -> Result<(), String> 
     .ok_or("Missing refreshed access token")?;
   auth.access_token = access_token.to_string();
   auth.expires_at = chrono::Utc::now().timestamp()
-    + body.get("expires_in").and_then(|v| v.as_i64()).unwrap_or(3600);
+    + body
+      .get("expires_in")
+      .and_then(serde_json::Value::as_i64)
+      .unwrap_or(3600);
   Ok(())
 }
 
@@ -283,6 +287,7 @@ pub fn get_google_drive_status(app: tauri::AppHandle) -> GoogleDriveStatus {
 }
 
 #[tauri::command]
+#[allow(clippy::unnecessary_wraps)] // Tauri commands return Result for the JS side.
 pub fn disconnect_google_drive(app: tauri::AppHandle) -> Result<(), String> {
   if let Ok(path) = auth_path(&app) {
     let _ = fs::remove_file(path);
@@ -315,6 +320,8 @@ pub fn connect_google_drive(app: tauri::AppHandle, client_id: String) -> Result<
     .opener()
     .open_url(auth_url, None::<&str>)
     .map_err(|e| format!("open browser: {e}"))?;
+  // `from_secs` keeps the code building on older Rust toolchains.
+  #[allow(clippy::duration_suboptimal_units)]
   let code = wait_for_auth_code(Duration::from_secs(180))?;
   let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
   let auth = runtime.block_on(exchange_code(trimmed, &code, &verifier))?;
@@ -322,7 +329,10 @@ pub fn connect_google_drive(app: tauri::AppHandle, client_id: String) -> Result<
 }
 
 #[tauri::command]
-pub fn upload_backup_to_google_drive(app: tauri::AppHandle, file_path: String) -> Result<(), String> {
+pub fn upload_backup_to_google_drive(
+  app: tauri::AppHandle,
+  file_path: String,
+) -> Result<(), String> {
   let mut auth = load_auth(&app).ok_or("Google Drive is not connected")?;
   let path = PathBuf::from(file_path);
   let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
@@ -340,7 +350,7 @@ pub fn maybe_upload_latest_backup(app: &tauri::AppHandle, backup_path: &Path) {
   if let Ok(runtime) = tokio::runtime::Runtime::new() {
     let path = backup_path.to_path_buf();
     let app_handle = app.clone();
-    let _ = runtime.block_on(async {
+    let () = runtime.block_on(async {
       if upload_file(&mut auth, &path).await.is_ok() {
         let _ = save_auth(&app_handle, &auth);
       }

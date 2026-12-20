@@ -20,7 +20,6 @@ struct BackupManifest {
   app_version: String,
   schema_version: i64,
   created_at: String,
-  company_name: String,
   trigger: String,
 }
 
@@ -53,10 +52,6 @@ pub struct BackupStatus {
 
 fn app_data_path(app: &tauri::AppHandle, file_name: &str) -> Result<PathBuf, String> {
   Ok(resolve_app_data_root(app)?.join(file_name))
-}
-
-fn company_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-  Ok(resolve_app_data_root(app)?.join("company"))
 }
 
 fn backup_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -107,41 +102,10 @@ fn load_last_backup(app: &tauri::AppHandle) -> Option<LastBackupMeta> {
   serde_json::from_str(&raw).ok()
 }
 
-fn add_dir_to_zip(
-  writer: &mut ZipWriter<File>,
-  dir: &Path,
-  prefix: &str,
-  options: SimpleFileOptions,
-) -> Result<(), String> {
-  if !dir.exists() {
-    return Ok(());
-  }
-  for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
-    let entry = entry.map_err(|e| e.to_string())?;
-    let path = entry.path();
-    if path.is_file() {
-      let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or("invalid file name")?;
-      let zip_path = format!("{prefix}/{name}");
-      writer
-        .start_file(zip_path, options)
-        .map_err(|e| e.to_string())?;
-      let mut file = File::open(&path).map_err(|e| e.to_string())?;
-      let mut buffer = Vec::new();
-      file.read_to_end(&mut buffer).map_err(|e| e.to_string())?;
-      writer.write_all(&buffer).map_err(|e| e.to_string())?;
-    }
-  }
-  Ok(())
-}
-
 pub fn create_mudir_backup_bundle(
   app: &tauri::AppHandle,
   dest_path: &Path,
   trigger: &str,
-  company_name: &str,
 ) -> Result<(), String> {
   let src_db = resolve_mudir_db_path(app)?;
   if !src_db.exists() {
@@ -163,7 +127,6 @@ pub fn create_mudir_backup_bundle(
     app_version: env!("CARGO_PKG_VERSION").into(),
     schema_version: read_schema_version(&temp_db)?,
     created_at: Local::now().to_rfc3339(),
-    company_name: company_name.to_string(),
     trigger: trigger.to_string(),
   };
 
@@ -187,26 +150,7 @@ pub fn create_mudir_backup_bundle(
   db_file
     .read_to_end(&mut db_buffer)
     .map_err(|e| e.to_string())?;
-  writer
-    .write_all(&db_buffer)
-    .map_err(|e| e.to_string())?;
-
-  add_dir_to_zip(&mut writer, &company_dir(app)?, "company", options)?;
-
-  let license_path = app_data_path(app, "license.json")?;
-  if license_path.exists() {
-    writer
-      .start_file("license.json", options)
-      .map_err(|e| e.to_string())?;
-    let mut license_file = File::open(&license_path).map_err(|e| e.to_string())?;
-    let mut license_buffer = Vec::new();
-    license_file
-      .read_to_end(&mut license_buffer)
-      .map_err(|e| e.to_string())?;
-    writer
-      .write_all(&license_buffer)
-      .map_err(|e| e.to_string())?;
-  }
+  writer.write_all(&db_buffer).map_err(|e| e.to_string())?;
 
   writer.finish().map_err(|e| e.to_string())?;
   let _ = std::fs::remove_file(temp_db);
@@ -240,10 +184,8 @@ pub fn restore_mudir_backup_bundle(app: &tauri::AppHandle, src_path: &Path) -> R
     return Err("Backup file not found.".into());
   }
 
-  let temp_dir = std::env::temp_dir().join(format!(
-    "mudir-restore-{}",
-    Local::now().timestamp_millis()
-  ));
+  let temp_dir =
+    std::env::temp_dir().join(format!("mudir-restore-{}", Local::now().timestamp_millis()));
   std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
 
   let file = File::open(src_path).map_err(|e| e.to_string())?;
@@ -285,34 +227,8 @@ pub fn restore_mudir_backup_bundle(app: &tauri::AppHandle, src_path: &Path) -> R
   }
   sqlite_backup_to(&temp_db, &dest_db)?;
 
-  let file = File::open(src_path).map_err(|e| e.to_string())?;
-  let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
-
-  let company_dest = company_dir(app)?;
-  std::fs::create_dir_all(&company_dest).map_err(|e| e.to_string())?;
-  for i in 0..archive.len() {
-    let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-    let name = entry.name().to_string();
-    if let Some(rest) = name.strip_prefix("company/") {
-      if rest.is_empty() || entry.is_dir() {
-        continue;
-      }
-      let out = company_dest.join(rest);
-      if let Some(parent) = out.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-      }
-      let mut out_file = File::create(&out).map_err(|e| e.to_string())?;
-      std::io::copy(&mut entry, &mut out_file).map_err(|e| e.to_string())?;
-    }
-  }
-
-  if archive.by_name("license.json").is_ok() {
-    let file = File::open(src_path).map_err(|e| e.to_string())?;
-    let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
-    let license_dest = app_data_path(app, "license.json")?;
-    extract_zip_entry(&mut archive, "license.json", &license_dest)?;
-  }
-
+  // Older backups may also hold a `company` folder (logo, stamp, signature)
+  // or `license.json`; neither is used any more, so only the database is restored.
   let _ = std::fs::remove_dir_all(temp_dir);
   Ok(())
 }
@@ -350,10 +266,7 @@ fn prune_old_backups(dir: &Path, keep_days: i64) -> Result<(), String> {
   Ok(())
 }
 
-pub fn run_daily_backup_if_needed(
-  app: &tauri::AppHandle,
-  company_name: &str,
-) -> Result<Option<String>, String> {
+pub fn run_daily_backup_if_needed(app: &tauri::AppHandle) -> Result<Option<String>, String> {
   let prefs = load_preferences(app);
   if !prefs.auto_daily {
     return Ok(None);
@@ -367,7 +280,7 @@ pub fn run_daily_backup_if_needed(
     return Ok(None);
   }
 
-  create_mudir_backup_bundle(app, &dest, "daily_auto", company_name)?;
+  create_mudir_backup_bundle(app, &dest, "daily_auto")?;
   prune_old_backups(&dir, KEEP_DAYS)?;
   Ok(Some(dest.to_string_lossy().into_owned()))
 }

@@ -3,12 +3,8 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/i18n/hooks";
-import {
-  applyTheme,
-  resolveTheme,
-  setStoredTheme,
-  type ThemeMode,
-} from "@/lib/theme";
+import type { ThemeMode } from "@/lib/theme";
+import { applyTheme, resolveTheme, setStoredTheme } from "@/lib/theme";
 
 interface ThemePickerProps {
   onChange?: (mode: ThemeMode) => void;

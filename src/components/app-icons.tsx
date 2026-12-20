@@ -28,28 +28,12 @@ export function PageTitle({
   return (
     <h1
       className={cn(
-        "flex items-center gap-2.5 font-semibold text-2xl tracking-tight",
+        "flex items-center gap-2.5 text-2xl font-semibold tracking-tight",
         className
       )}
     >
-      <Icon aria-hidden className="size-7 shrink-0 text-primary/80" />
+      <Icon aria-hidden className="text-primary/80 size-7 shrink-0" />
       <span>{children}</span>
     </h1>
-  );
-}
-
-export function CardMetricIcon({
-  href,
-  className,
-}: {
-  href: AppNavHref;
-  className?: string;
-}) {
-  const Icon = navIcons[href];
-  return (
-    <Icon
-      aria-hidden
-      className={cn("size-4 shrink-0 text-muted-foreground", className)}
-    />
   );
 }

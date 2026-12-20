@@ -85,6 +85,7 @@ export function CustomerImportDialog({
           skipped += 1;
           continue;
         }
+        // biome-ignore lint/performance/noAwaitInLoops: statements must run one at a time on the single transaction connection
         await insertCustomer({
           address: row.address || undefined,
           name: row.name,

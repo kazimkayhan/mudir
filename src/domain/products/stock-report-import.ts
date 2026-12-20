@@ -1,13 +1,14 @@
-import type { ProductWriteInput } from "@/domain/products/schemas";
+import type { CurrencyCode } from "@/domain/money/currency";
+import type { ProductImportItemInput } from "@/domain/products/schemas";
 
-const COMMA_REGEX = /,/g;
-const WITH_ROW_REGEX = /^(\d+)\s+(.+?)\s+(\d+)$/;
-const WITHOUT_ROW_REGEX = /^(.+?)\s+(\d+)$/;
-const WHITESPACE_SPLIT_REGEX = /\s+/;
-const COST_PRICE_REGEX = /^(.+?)\s+([\d,.]+)$/;
-const LINE_BREAK_REGEX = /\r?\n/;
-const BOM_REGEX = /^\uFEFF/;
-const NORMALIZE_WHITESPACE_REGEX = /\s+/g;
+const COMMA_REGEX = /,/gu;
+const WITH_ROW_REGEX = /^(?<row>\d+)\s+(?<name>.+?)\s+(?<qty>\d+)$/u;
+const WITHOUT_ROW_REGEX = /^(?<name>.+?)\s+(?<qty>\d+)$/u;
+const WHITESPACE_SPLIT_REGEX = /\s+/u;
+const COST_PRICE_REGEX = /^(?<group>.+?)\s+(?<cost>[\d,.]+)$/u;
+const LINE_BREAK_REGEX = /\r?\n/u;
+const BOM_REGEX = /^\uFEFF/u;
+const NORMALIZE_WHITESPACE_REGEX = /\s+/gu;
 
 export interface StockReportImportRow {
   code: string;
@@ -26,7 +27,8 @@ export interface StockReportParseResult {
 }
 
 export interface StockReportImportOptions {
-  currency: "AFN" | "USD";
+  /** Currency the file's prices are in; the report itself does not say. */
+  currency: CurrencyCode;
   salePriceMode: "same_as_cost" | "zero";
 }
 
@@ -39,19 +41,19 @@ function parsePart1(part: string): {
   name: string;
   quantity: number;
 } | null {
-  const withRow = part.match(WITH_ROW_REGEX);
+  const withRow = part.match(WITH_ROW_REGEX)?.groups;
   if (withRow) {
     return {
-      name: withRow[2].trim(),
-      quantity: Number.parseInt(withRow[3], 10),
-      rowNumber: Number.parseInt(withRow[1], 10),
+      name: withRow.name.trim(),
+      quantity: Number.parseInt(withRow.qty, 10),
+      rowNumber: Number.parseInt(withRow.row, 10),
     };
   }
-  const withoutRow = part.match(WITHOUT_ROW_REGEX);
+  const withoutRow = part.match(WITHOUT_ROW_REGEX)?.groups;
   if (withoutRow) {
     return {
-      name: withoutRow[1].trim(),
-      quantity: Number.parseInt(withoutRow[2], 10),
+      name: withoutRow.name.trim(),
+      quantity: Number.parseInt(withoutRow.qty, 10),
       rowNumber: null,
     };
   }
@@ -82,13 +84,13 @@ function parsePart4(part: string): {
   productGroup: string;
   costPrice: number;
 } | null {
-  const match = part.match(COST_PRICE_REGEX);
+  const match = part.match(COST_PRICE_REGEX)?.groups;
   if (!match) {
     return null;
   }
   return {
-    costPrice: parseDecimal(match[2]),
-    productGroup: match[1].trim(),
+    costPrice: parseDecimal(match.cost),
+    productGroup: match.group.trim(),
   };
 }
 
@@ -119,7 +121,7 @@ export function parsePowerLightStockReportLine(
     return null;
   }
 
-  let costPrice = part4.costPrice;
+  let { costPrice } = part4;
   if (costPrice === 0 && part1.quantity > 0 && part2.total > 0) {
     costPrice = part2.total / part1.quantity;
   }
@@ -165,24 +167,18 @@ function roundMoney(value: number): number {
 export function stockReportRowToProductInput(
   row: StockReportImportRow,
   options: StockReportImportOptions
-): ProductWriteInput {
+): ProductImportItemInput {
   const salePrice =
     options.salePriceMode === "same_as_cost" ? row.costPrice : 0;
 
   return {
+    barcode: row.code,
     condition: "new",
     cost_price: row.costPrice,
     currency: options.currency,
-    low_stock_threshold: 0,
-    min_sale_qty: 1,
     name: row.name,
     opening_qty: row.quantity,
-    product_type: "consumable",
-    requires_license: false,
     sale_price: salePrice,
-    sku: row.code,
-    tracking_mode: "none",
-    unit_of_measure: "piece",
   };
 }
 

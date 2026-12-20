@@ -46,9 +46,9 @@ export function EmptyState({
   title,
 }: EmptyStateProps) {
   return (
-    <div className="mx-auto mt-10 max-w-md rounded-xl border bg-card p-8 text-center shadow-sm">
-      <h2 className="font-semibold text-lg">{title}</h2>
-      <p className="mt-2 text-muted-foreground text-sm">{description}</p>
+    <div className="bg-card mx-auto mt-10 max-w-md rounded-xl border p-8 text-center shadow-sm">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-muted-foreground mt-2 text-sm">{description}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         {action ? <EmptyStateActionButton action={action} /> : null}
         {secondary ? (

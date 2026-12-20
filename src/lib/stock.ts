@@ -26,9 +26,9 @@ export async function adjustProductStock(
     [productId]
   );
   const parsed = rows as { on_hand_qty: number }[];
-  const row = parsed[0];
+  const [row] = parsed;
   if (!row) {
-    throw new Error("Product not found");
+    throw new Error("validation.productNotFound");
   }
   return row.on_hand_qty;
 }
@@ -44,6 +44,7 @@ export async function productHasReferences(
     "SELECT 1 FROM stock_movements WHERE product_id = $1 LIMIT 1",
   ];
   for (const sql of checks) {
+    // biome-ignore lint/performance/noAwaitInLoops: statements must run one at a time on the single transaction connection
     const rows = await db.select<unknown>(sql, [productId]);
     if (Array.isArray(rows) && rows.length > 0) {
       return true;

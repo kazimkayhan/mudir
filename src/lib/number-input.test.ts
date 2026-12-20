@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "@/bridge/settings";
-import { parseNumberInput } from "@/lib/number-input";
 import {
-  readStoredBusinessSettings,
-  writeStoredBusinessSettings,
-} from "@/lib/settings-storage";
+  normalizeNumericText,
+  parseNumberInput,
+  toAsciiDigits,
+} from "@/lib/number-input";
+
+describe("toAsciiDigits", () => {
+  it("converts Persian digits", () => {
+    expect(toAsciiDigits("۱۲۳۴۵۶۷۸۹۰")).toBe("1234567890");
+  });
+
+  it("converts Arabic-Indic digits", () => {
+    expect(toAsciiDigits("١٢٣٤٥٦٧٨٩٠")).toBe("1234567890");
+  });
+});
+
+describe("normalizeNumericText", () => {
+  it("converts Arabic decimal and strips thousand separators", () => {
+    expect(normalizeNumericText("۱٬۲۳۴٫۵")).toBe("1234.5");
+    expect(normalizeNumericText("1,234.5")).toBe("1234.5");
+    expect(normalizeNumericText("۱،۲۳۴")).toBe("1234");
+  });
+});
 
 describe("parseNumberInput", () => {
   it("returns 0 for empty input", () => {
@@ -16,19 +33,10 @@ describe("parseNumberInput", () => {
     expect(parseNumberInput("12.5")).toBe(12.5);
     expect(parseNumberInput("abc", 0)).toBe(0);
   });
-});
 
-describe("settings storage", () => {
-  it("round-trips business settings", () => {
-    const settings = {
-      ...DEFAULT_SETTINGS,
-      onboardingCompleted: true,
-      storeName: "Test",
-      updatedAt: new Date().toISOString(),
-      usdToAfnRate: 0,
-    };
-    writeStoredBusinessSettings(settings);
-    expect(readStoredBusinessSettings()?.storeName).toBe("Test");
-    localStorage.removeItem("mudir-business-settings");
+  it("parses Persian digits and decimals", () => {
+    expect(parseNumberInput("۱۲٫۵")).toBe(12.5);
+    expect(parseNumberInput("۳۴۵")).toBe(345);
+    expect(parseNumberInput("١٫٢٥")).toBe(1.25);
   });
 });

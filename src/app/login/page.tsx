@@ -1,12 +1,11 @@
 "use client";
 
-import { Eye, EyeOff, Languages } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
-import { getBusinessSettings } from "@/bridge/settings";
+import { useId, useState } from "react";
 import { loginSession, verifyCredentials } from "@/bridge/users";
 import { AppLogo } from "@/components/app-logo";
-import { AssetPreview } from "@/components/asset-preview";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,10 +25,11 @@ import {
   recordFailedLogin,
 } from "@/domain/auth/session";
 import { useI18n } from "@/i18n/hooks";
+import { routeLiteral } from "@/lib/route";
 import { translateError } from "@/lib/translate-error";
 
 export default function LoginPage() {
-  const { t, locale, setLocale } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const setupDone = searchParams.get("setup") === "done";
@@ -42,26 +42,19 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // After a wrong password or a lockout, point straight to the reset page.
+  const [showResetHint, setShowResetHint] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [companyName, setCompanyName] = useState("");
-  const [logoPath, setLogoPath] = useState<string | undefined>();
-
-  useEffect(() => {
-    getBusinessSettings()
-      .then((s) => {
-        setCompanyName(s.tradeName ?? s.storeName);
-        setLogoPath(s.logoPath);
-      })
-      .catch(() => undefined);
-  }, []);
 
   const submit = async () => {
     if (isLoginLocked()) {
       setError(t("auth.lockedOut"));
+      setShowResetHint(true);
       return;
     }
     setBusy(true);
     setError(null);
+    setShowResetHint(false);
     const parsed = loginSchema.safeParse({ email, password, remember });
     if (!parsed.success) {
       setError(t(parsed.error.issues[0]?.message as never));
@@ -76,6 +69,7 @@ export default function LoginPage() {
       if (!user) {
         recordFailedLogin();
         setError(t("auth.invalidCredentials"));
+        setShowResetHint(true);
         return;
       }
       clearLoginLockout();
@@ -89,26 +83,13 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-svh flex-col items-center justify-center bg-linear-to-br from-background via-background to-primary/5 p-6">
-      <div className="absolute inset-e-4 top-4">
-        <Button
-          data-icon="inline-start"
-          onClick={() => setLocale(locale === "fa-AF" ? "en" : "fa-AF")}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <Languages aria-hidden />
-          {locale === "fa-AF" ? t("shell.english") : t("shell.dari")}
-        </Button>
-      </div>
-
+    <div className="from-background via-background to-primary/5 relative flex min-h-svh flex-col items-center justify-center bg-linear-to-br p-6">
       <div className="w-full max-w-md space-y-8">
         <div className="flex flex-col items-center gap-4 text-center">
-          <LoginLogo logoPath={logoPath} />
+          <AppLogo size={96} />
           <div>
-            <h1 className="font-semibold text-2xl tracking-tight">
-              {companyName || t("app.name")}
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {t("app.name")}
             </h1>
             <p className="text-muted-foreground text-sm">
               {t("auth.loginSubtitle")}
@@ -116,7 +97,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <div className="bg-card rounded-xl border p-6 shadow-sm">
           {setupDone ? (
             <Alert className="mb-4">
               <AlertDescription>{t("auth.setupCompleteHint")}</AlertDescription>
@@ -124,7 +105,17 @@ export default function LoginPage() {
           ) : null}
           {error ? (
             <Alert className="mb-4" variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>
+                <p>{error}</p>
+                {showResetHint ? (
+                  <Link
+                    className="font-medium underline underline-offset-4"
+                    href={routeLiteral("/reset-password")}
+                  >
+                    {t("auth.forgotPasswordAction")}
+                  </Link>
+                ) : null}
+              </AlertDescription>
             </Alert>
           ) : null}
 
@@ -139,14 +130,24 @@ export default function LoginPage() {
               <Label htmlFor={emailId}>{t("auth.email")}</Label>
               <Input
                 autoComplete="email"
+                dir="ltr"
                 id={emailId}
                 onChange={(e) => setEmail(e.target.value)}
+                spellCheck={false}
                 type="email"
                 value={email}
               />
             </Field>
             <Field>
-              <Label htmlFor={passwordId}>{t("auth.password")}</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={passwordId}>{t("auth.password")}</Label>
+                <Link
+                  className="text-primary text-sm underline-offset-4 hover:underline"
+                  href={routeLiteral("/reset-password")}
+                >
+                  {t("auth.forgotPassword")}
+                </Link>
+              </div>
               <InputGroup>
                 <InputGroupInput
                   autoComplete="current-password"
@@ -194,39 +195,10 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <p className="text-center text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-center text-xs">
           {t("app.tagline")}
         </p>
       </div>
     </div>
   );
-}
-
-function LoginLogo({ logoPath }: { logoPath?: string }) {
-  if (logoPath?.startsWith("http")) {
-    return (
-      <div className="flex size-24 items-center justify-center overflow-hidden rounded-2xl border border-border/60 bg-muted/25 p-3 shadow-sm ring-1 ring-border/40">
-        {/* biome-ignore lint/performance/noImgElement: remote logo URL */}
-        <img
-          alt=""
-          className="max-h-full max-w-full object-contain"
-          height={96}
-          src={logoPath}
-          width={96}
-        />
-      </div>
-    );
-  }
-
-  if (logoPath) {
-    return (
-      <AssetPreview
-        className="size-24 max-w-none p-3"
-        path={logoPath}
-        variant="stamp"
-      />
-    );
-  }
-
-  return <AppLogo size={96} />;
 }

@@ -4,16 +4,11 @@ import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { Pencil, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { exportProductsCsv } from "@/bridge/data-export";
-import {
-  listProducts,
-  type ProductRow,
-  softDeleteProductById,
-} from "@/bridge/products";
+import type { ProductRow } from "@/bridge/products";
+import { listProducts, softDeleteProductById } from "@/bridge/products";
 import { PageTitle } from "@/components/app-icons";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
-import { useTourOptional } from "@/components/onboarding/tour-provider";
-import { useModuleTour } from "@/components/onboarding/use-module-tour";
 import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -43,9 +38,7 @@ const DEFAULT_SORTING: SortingState = [{ desc: true, id: "created_at" }];
 type ConditionFilter = "all" | ProductCondition;
 
 export function ProductsClient() {
-  const { t, locale } = useI18n();
-  useModuleTour();
-  const tour = useTourOptional();
+  const { t } = useI18n();
   const conditionFilterId = useId();
   const [data, setData] = useState<ProductRow[]>([]);
   const [conditionFilter, setConditionFilter] =
@@ -93,12 +86,12 @@ export function ProductsClient() {
         header: t("pos.pickProduct"),
       },
       {
-        accessorKey: "sku",
+        accessorKey: "description",
         cell: ({ getValue }) => {
           const v = getValue() as string | null;
           return v && v.length > 0 ? v : "—";
         },
-        header: t("common.sku"),
+        header: t("products.description"),
       },
       {
         accessorKey: "condition",
@@ -116,28 +109,20 @@ export function ProductsClient() {
       {
         accessorKey: "sale_price",
         cell: ({ row }) =>
-          formatMoney(
-            row.original.sale_price,
-            (row.original.currency as "AFN" | "USD") ?? "AFN",
-            locale
-          ),
+          formatMoney(row.original.sale_price, row.original.currency),
         header: t("products.salePrice"),
         sortingFn: "basic",
       },
       {
         accessorKey: "cost_price",
         cell: ({ row }) =>
-          formatMoney(
-            row.original.cost_price,
-            (row.original.currency as "AFN" | "USD") ?? "AFN",
-            locale
-          ),
+          formatMoney(row.original.cost_price, row.original.currency),
         header: t("products.costPrice"),
         sortingFn: "basic",
       },
       {
         accessorKey: "created_at",
-        cell: ({ getValue }) => formatDate(getValue() as string, locale),
+        cell: ({ getValue }) => formatDate(getValue() as string),
         header: t("inventory.col.date"),
         sortingFn: "datetime",
       },
@@ -165,7 +150,7 @@ export function ProductsClient() {
               {t("common.edit")}
             </Button>
             <Button
-              className="h-auto px-0 text-destructive"
+              className="text-destructive h-auto px-0"
               data-icon="inline-start"
               onClick={() => {
                 (async () => {
@@ -204,7 +189,7 @@ export function ProductsClient() {
         id: "actions",
       },
     ],
-    [conditionLabel, locale, refresh, t]
+    [conditionLabel, refresh, t]
   );
 
   return (
@@ -217,7 +202,6 @@ export function ProductsClient() {
           <div className="flex flex-wrap gap-2">
             <Button
               data-icon="inline-start"
-              data-tour="products-import"
               onClick={() => {
                 setImportOpen(true);
               }}
@@ -229,7 +213,6 @@ export function ProductsClient() {
             </Button>
             <Button
               data-icon="inline-start"
-              data-tour="products-add"
               onClick={() => {
                 setEditorMode("create");
                 setEditRow(null);
@@ -292,10 +275,6 @@ export function ProductsClient() {
             },
           }}
           description={t("onboarding.products.emptyHint")}
-          secondary={{
-            label: t("onboarding.showTour"),
-            onClick: () => tour?.startTour("products"),
-          }}
           title={t("products.empty")}
         />
       ) : (
@@ -307,7 +286,7 @@ export function ProductsClient() {
               getSearchText={(product) =>
                 [
                   product.name,
-                  product.sku ?? "",
+                  product.description ?? "",
                   conditionLabel(product.condition),
                 ].join(" ")
               }

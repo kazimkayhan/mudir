@@ -1,8 +1,17 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { z } from "zod";
 import { completePosSale } from "@/bridge/sales";
-import { getBusinessSettings } from "@/bridge/settings";
 import { requireOperatorId } from "@/bridge/users";
+import type { CurrencyCode } from "@/domain/money/currency";
+import {
+  afnPerUnit,
+  lineAmount,
+  needsUsdRate,
+  parseCurrency,
+  RATE_REQUIRED_ERROR,
+  sumMoney,
+  usdRateSchema,
+} from "@/domain/money/currency";
 import { loadAppDatabase } from "@/lib/app-db";
 import { appendAuditLog } from "@/lib/audit-log";
 import { runInTransaction } from "@/lib/run-in-transaction";
@@ -27,6 +36,7 @@ const orderRowSchema = z.object({
   subtotal: z.coerce.number(),
   total_amount: z.coerce.number(),
   updated_at: z.string(),
+  usd_rate: z.coerce.number().nullable().optional(),
 });
 
 export type OnlineOrderRow = z.infer<typeof orderRowSchema>;
@@ -49,9 +59,9 @@ export async function listOnlineOrders(
   }
   const db = await loadAppDatabase();
   const sql = status
-    ? `SELECT o.id, o.customer_id, c.name AS customer_name, o.source, o.status, o.delivery_note, o.currency_code, o.exchange_rate, o.operator_id, o.external_ref, o.sale_id, o.subtotal, o.total_amount, o.created_at, o.updated_at
+    ? `SELECT o.id, o.customer_id, c.name AS customer_name, o.source, o.status, o.delivery_note, o.currency_code, o.exchange_rate, o.usd_rate, o.operator_id, o.external_ref, o.sale_id, o.subtotal, o.total_amount, o.created_at, o.updated_at
        FROM online_orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE o.status = $1 ORDER BY o.created_at DESC LIMIT $2`
-    : `SELECT o.id, o.customer_id, c.name AS customer_name, o.source, o.status, o.delivery_note, o.currency_code, o.exchange_rate, o.operator_id, o.external_ref, o.sale_id, o.subtotal, o.total_amount, o.created_at, o.updated_at
+    : `SELECT o.id, o.customer_id, c.name AS customer_name, o.source, o.status, o.delivery_note, o.currency_code, o.exchange_rate, o.usd_rate, o.operator_id, o.external_ref, o.sale_id, o.subtotal, o.total_amount, o.created_at, o.updated_at
        FROM online_orders o LEFT JOIN customers c ON c.id = o.customer_id ORDER BY o.created_at DESC LIMIT $1`;
   const raw = status
     ? await db.select<unknown>(sql, [status, limit])
@@ -68,12 +78,12 @@ export async function getOnlineOrderDetail(orderId: string): Promise<{
   }
   const db = await loadAppDatabase();
   const orderRaw = await db.select<unknown>(
-    `SELECT o.id, o.customer_id, c.name AS customer_name, o.source, o.status, o.delivery_note, o.currency_code, o.exchange_rate, o.operator_id, o.external_ref, o.sale_id, o.subtotal, o.total_amount, o.created_at, o.updated_at
+    `SELECT o.id, o.customer_id, c.name AS customer_name, o.source, o.status, o.delivery_note, o.currency_code, o.exchange_rate, o.usd_rate, o.operator_id, o.external_ref, o.sale_id, o.subtotal, o.total_amount, o.created_at, o.updated_at
      FROM online_orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE o.id = $1`,
     [orderId]
   );
   const orders = z.array(orderRowSchema).parse(orderRaw);
-  const order = orders[0];
+  const [order] = orders;
   if (!order) {
     return null;
   }
@@ -88,30 +98,56 @@ export async function getOnlineOrderDetail(orderId: string): Promise<{
 
 export async function createOnlineOrder(raw: {
   customerId: string;
+  /** Currency of the order's prices (and of the customer's debt once sold). */
+  currency?: CurrencyCode;
   source: OrderSource;
   deliveryNote?: string;
   externalRef?: string;
-  currencyCode?: "AFN" | "USD";
+  /** unitPrice is in the order currency. */
   items: { productId: string; quantity: number; unitPrice: number }[];
+  /** Needed when a dollar amount is involved; saved for fulfilment. */
+  usdRate?: number | null;
 }): Promise<{ id: string }> {
   if (!isTauri()) {
     throw new Error("common.db.tauriOnly");
   }
   if (raw.items.length === 0) {
-    throw new Error("Order must have items");
+    throw new Error("validation.orderEmpty");
   }
   const operatorId = await requireOperatorId();
-  const settings = await getBusinessSettings();
-  const currencyCode = raw.currencyCode ?? settings.baseCurrency;
-  const exchangeRate = currencyCode === "USD" ? settings.usdToAfnRate : 1;
-  const subtotal = raw.items.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
+  const currencyCode = raw.currency ?? "AFN";
+  const usdRate =
+    raw.usdRate === null || raw.usdRate === undefined
+      ? null
+      : usdRateSchema.parse(raw.usdRate);
+  const subtotal = sumMoney(
+    raw.items.map((line) => lineAmount(line.quantity, line.unitPrice))
+  );
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
   await runInTransaction(async (db) => {
+    const productIds = [...new Set(raw.items.map((line) => line.productId))];
+    const placeholders = productIds.map((_, i) => `$${i + 1}`).join(", ");
+    const productRows = await db.select<unknown>(
+      `SELECT currency FROM products WHERE id IN (${placeholders})`,
+      productIds
+    );
+    const productCurrencies = z
+      .array(z.object({ currency: z.string().nullable() }))
+      .parse(productRows)
+      .map((row) => parseCurrency(row.currency));
+    // A dollar product sold in afghani (or the reverse) is costed at this rate.
+    if (
+      needsUsdRate([currencyCode, ...productCurrencies]) &&
+      usdRate === null
+    ) {
+      throw new Error(RATE_REQUIRED_ERROR);
+    }
+    const exchangeRate = afnPerUnit(currencyCode, usdRate);
     await db.execute(
-      `INSERT INTO online_orders (id, customer_id, source, status, delivery_note, currency_code, exchange_rate, operator_id, external_ref, sale_id, subtotal, total_amount, created_at, updated_at)
-       VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, NULL, $9, $10, $11, $12)`,
+      `INSERT INTO online_orders (id, customer_id, source, status, delivery_note, currency_code, exchange_rate, usd_rate, operator_id, external_ref, sale_id, subtotal, total_amount, created_at, updated_at)
+       VALUES ($1, $2, $3, 'pending', $4, $5, $6, $13, $7, $8, NULL, $9, $10, $11, $12)`,
       [
         id,
         raw.customerId,
@@ -125,12 +161,23 @@ export async function createOnlineOrder(raw: {
         subtotal,
         now,
         now,
+        usdRate,
       ]
     );
     for (const line of raw.items) {
+      // biome-ignore lint/performance/noAwaitInLoops: statements must run one at a time on the single transaction connection
       await db.execute(
-        "INSERT INTO online_order_items (id, order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, $4, $5)",
-        [crypto.randomUUID(), id, line.productId, line.quantity, line.unitPrice]
+        `INSERT INTO online_order_items (id, order_id, product_id, quantity, unit_price, price_currency, original_unit_price)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          crypto.randomUUID(),
+          id,
+          line.productId,
+          line.quantity,
+          line.unitPrice,
+          currencyCode,
+          line.unitPrice,
+        ]
       );
     }
     await appendAuditLog(db, {
@@ -167,7 +214,15 @@ export async function updateOrderStatus(
   });
 }
 
-export async function fulfillOnlineOrder(orderId: string): Promise<{
+/**
+ * Turns an order into a sale in the order's currency. A dollar order needs
+ * the day's rate (reports count in afghani); the rate saved on the order is
+ * used when none is given.
+ */
+export async function fulfillOnlineOrder(
+  orderId: string,
+  usdRate?: number | null
+): Promise<{
   saleId: string;
 }> {
   if (!isTauri()) {
@@ -175,21 +230,24 @@ export async function fulfillOnlineOrder(orderId: string): Promise<{
   }
   const detail = await getOnlineOrderDetail(orderId);
   if (!detail) {
-    throw new Error("Order not found");
+    throw new Error("validation.orderNotFound");
   }
   if (detail.order.status === "completed") {
-    throw new Error("Order already completed");
+    throw new Error("validation.orderAlreadyCompleted");
   }
   if (detail.order.status === "cancelled") {
-    throw new Error("Order cancelled");
+    throw new Error("validation.orderCancelled");
   }
 
+  const orderCurrency = parseCurrency(detail.order.currency_code);
+  const rate = usdRate ?? detail.order.usd_rate ?? null;
   const { saleId } = await completePosSale(
     {
       cashierId: detail.order.operator_id,
       customerId: detail.order.customer_id,
       discountAmount: 0,
       items: detail.items.map((i) => ({
+        priceCurrency: orderCurrency,
         productId: i.product_id,
         quantity: i.quantity,
         unitPrice: i.unit_price,
@@ -199,16 +257,16 @@ export async function fulfillOnlineOrder(orderId: string): Promise<{
     },
     {
       channel: "online",
-      currencyCode: detail.order.currency_code as "AFN" | "USD",
-      exchangeRate: detail.order.exchange_rate,
       orderId,
       payments: [
         {
           amount: detail.order.total_amount,
-          currencyCode: detail.order.currency_code,
+          currency: orderCurrency,
           method: "cash",
         },
       ],
+      saleCurrency: orderCurrency,
+      usdRate: rate,
     }
   );
 

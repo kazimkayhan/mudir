@@ -1,10 +1,17 @@
 import { z } from "zod";
+import { currencySchema, usdRateSchema } from "@/domain/money/currency";
 
 export const expenseWriteSchema = z.object({
   amount: z.number().positive(),
   category: z.string().min(1, "validation.nameRequired"),
-  currency_code: z.enum(["AFN", "USD"]).optional(),
+  currency: currencySchema.default("AFN"),
   note: z.string().optional(),
+  /** Afghani per dollar on the day of the expense; required for USD. */
+  usdRate: usdRateSchema.nullable().optional(),
+});
+
+export const expenseUpdateSchema = expenseWriteSchema.extend({
+  id: z.string().min(1),
 });
 
 export type ExpenseWriteInput = z.infer<typeof expenseWriteSchema>;

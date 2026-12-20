@@ -1,10 +1,11 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { z } from "zod";
 import { requireOperatorId } from "@/bridge/users";
+import type { ProductImportItemInput } from "@/domain/products/schemas";
 import {
   normalizeBarcode,
   normalizeSku,
-  type ProductWriteInput,
+  productImportItemSchema,
   productUpdateSchema,
   productWriteSchema,
 } from "@/domain/products/schemas";
@@ -27,7 +28,6 @@ export const productRowSchema = z.object({
   hs_code: z.string().nullable().optional(),
   id: z.string(),
   is_active: z.coerce.number().default(1),
-  low_stock_threshold: z.coerce.number().default(0),
   manufacturer_id: z.string().nullable().optional(),
   min_sale_qty: z.coerce.number().default(1),
   model_number: z.string().nullable().optional(),
@@ -46,29 +46,30 @@ export const productRowSchema = z.object({
 export type ProductRow = z.infer<typeof productRowSchema>;
 
 const PRODUCT_SELECT = `SELECT id, name, sku, barcode, on_hand_qty, sale_price, cost_price, currency, condition,
-  low_stock_threshold, is_active, created_at, product_type, category_id, brand_id, manufacturer_id, model_number,
+  is_active, created_at, product_type, category_id, brand_id, manufacturer_id, model_number,
   country_of_origin, tracking_mode, unit_of_measure, warranty_months, hs_code, default_duty_rate, description,
   specs_json, requires_license, min_sale_qty FROM products`;
 
-function catalogValues(input: ProductWriteInput) {
-  return [
-    input.product_type,
-    input.category_id ?? null,
-    input.brand_id ?? null,
-    input.manufacturer_id ?? null,
-    input.model_number ?? null,
-    input.country_of_origin ?? null,
-    input.tracking_mode,
-    input.unit_of_measure,
-    input.warranty_months ?? null,
-    input.hs_code ?? null,
-    input.default_duty_rate ?? null,
-    input.description ?? null,
-    input.specs_json ?? null,
-    input.requires_license ? 1 : 0,
-    input.min_sale_qty,
-  ];
-}
+const DEFAULT_CATALOG_INSERT_VALUES = (
+  description: string | null | undefined
+) =>
+  [
+    "consumable",
+    null,
+    null,
+    null,
+    null,
+    null,
+    "none",
+    "piece",
+    null,
+    null,
+    null,
+    description ?? null,
+    null,
+    0,
+    1,
+  ] as const;
 
 export async function listProducts(activeOnly = true): Promise<ProductRow[]> {
   if (!isTauri()) {
@@ -82,31 +83,23 @@ export async function listProducts(activeOnly = true): Promise<ProductRow[]> {
   return z.array(productRowSchema).parse(raw);
 }
 
-export async function findProductBySkuOrBarcode(
-  code: string
-): Promise<ProductRow | null> {
-  if (!isTauri()) {
-    return null;
+/** A barcode must point to one product, or scanning would pick the wrong one. */
+const assertBarcodeFree = async (
+  db: Pick<Awaited<ReturnType<typeof loadAppDatabase>>, "select">,
+  barcode: string | null,
+  exceptProductId: string | null
+): Promise<void> => {
+  if (!barcode) {
+    return;
   }
-  const trimmed = code.trim();
-  if (!trimmed) {
-    return null;
+  const rows = await db.select<{ id: string }[]>(
+    "SELECT id FROM products WHERE is_active = 1 AND barcode = $1 AND id <> $2 LIMIT 1",
+    [barcode, exceptProductId ?? ""]
+  );
+  if (rows.length > 0) {
+    throw new Error("validation.barcodeTaken");
   }
-  const db = await loadAppDatabase();
-  const raw = await db.select<unknown>(
-    `${PRODUCT_SELECT} WHERE is_active = 1 AND (sku = $1 OR barcode = $1) LIMIT 1`,
-    [trimmed]
-  );
-  const rows = z.array(productRowSchema).parse(raw);
-  return rows[0] ?? null;
-}
-
-export async function listLowStockProducts(): Promise<ProductRow[]> {
-  const all = await listProducts();
-  return all.filter(
-    (p) => p.low_stock_threshold > 0 && p.on_hand_qty <= p.low_stock_threshold
-  );
-}
+};
 
 export async function insertProduct(raw: unknown): Promise<{ id: string }> {
   if (!isTauri()) {
@@ -115,27 +108,19 @@ export async function insertProduct(raw: unknown): Promise<{ id: string }> {
   const input = productWriteSchema.parse(raw);
   const operatorId = await requireOperatorId();
   const id = crypto.randomUUID();
-  const sku = normalizeSku(input.sku);
-  const barcode = normalizeBarcode(input.barcode);
   const now = new Date().toISOString();
   const openingQty = input.opening_qty ?? 0;
+  const barcode = normalizeBarcode(input.barcode);
+  const sku = normalizeSku(input.sku ?? "");
 
   await runInTransaction(async (db) => {
-    if (sku) {
-      const dup = await db.select<unknown>(
-        "SELECT id FROM products WHERE sku = $1 LIMIT 1",
-        [sku]
-      );
-      if (Array.isArray(dup) && dup.length > 0) {
-        throw new Error("validation.skuDuplicate");
-      }
-    }
+    await assertBarcodeFree(db, barcode, null);
     await db.execute(
       `INSERT INTO products (id, name, sku, barcode, on_hand_qty, sale_price, cost_price, currency, condition,
-        low_stock_threshold, is_active, created_at, product_type, category_id, brand_id, manufacturer_id,
+        is_active, created_at, product_type, category_id, brand_id, manufacturer_id,
         model_number, country_of_origin, tracking_mode, unit_of_measure, warranty_months, hs_code,
         default_duty_rate, description, specs_json, requires_license, min_sale_qty)
-       VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, $9, 1, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+       VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, 1, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
       [
         id,
         input.name,
@@ -145,9 +130,8 @@ export async function insertProduct(raw: unknown): Promise<{ id: string }> {
         input.cost_price,
         input.currency,
         input.condition,
-        input.low_stock_threshold,
         now,
-        ...catalogValues(input),
+        ...DEFAULT_CATALOG_INSERT_VALUES(input.description),
       ]
     );
     if (openingQty > 0) {
@@ -176,37 +160,26 @@ export async function updateProduct(raw: unknown): Promise<void> {
   }
   const input = productUpdateSchema.parse(raw);
   const operatorId = await requireOperatorId();
-  const sku = normalizeSku(input.sku);
+  const sku = normalizeSku(input.sku ?? "");
   const barcode = normalizeBarcode(input.barcode);
-  const db = await loadAppDatabase();
-
-  if (sku) {
-    const dup = await db.select<unknown>(
-      "SELECT id FROM products WHERE sku = $1 AND id != $2 LIMIT 1",
-      [sku, input.id]
-    );
-    if (Array.isArray(dup) && dup.length > 0) {
-      throw new Error("validation.skuDuplicate");
-    }
-  }
+  // Changing the currency relabels the price numbers (e.g. a dollar price
+  // typed in as afghani); the editor says so next to the field.
+  const { currency } = input;
 
   await runInTransaction(async (db) => {
+    await assertBarcodeFree(db, barcode, input.id);
     await db.execute(
       `UPDATE products SET name = $1, sku = $2, barcode = $3, sale_price = $4, cost_price = $5, currency = $6,
-        condition = $7, low_stock_threshold = $8, product_type = $9, category_id = $10, brand_id = $11,
-        manufacturer_id = $12, model_number = $13, country_of_origin = $14, tracking_mode = $15,
-        unit_of_measure = $16, warranty_months = $17, hs_code = $18, default_duty_rate = $19, description = $20,
-        specs_json = $21, requires_license = $22, min_sale_qty = $23 WHERE id = $24`,
+        condition = $7, description = $8 WHERE id = $9`,
       [
         input.name,
         sku,
         barcode,
         input.sale_price,
         input.cost_price,
-        input.currency,
+        currency,
         input.condition,
-        input.low_stock_threshold,
-        ...catalogValues(input),
+        input.description ?? null,
         input.id,
       ]
     );
@@ -257,7 +230,7 @@ export interface ProductImportResult {
 }
 
 export async function importProductsBatch(
-  items: ProductWriteInput[]
+  items: ProductImportItemInput[]
 ): Promise<ProductImportResult> {
   if (!isTauri()) {
     throw new Error("common.db.tauriOnly");
@@ -270,43 +243,53 @@ export async function importProductsBatch(
 
   await runInTransaction(async (db) => {
     for (const raw of items) {
-      let input: ProductWriteInput;
+      let input: ProductImportItemInput;
       try {
-        input = productWriteSchema.parse(raw);
+        input = productImportItemSchema.parse(raw);
       } catch {
         skippedInvalid += 1;
         continue;
       }
 
-      const sku = normalizeSku(input.sku);
-      if (sku) {
-        const dup = await db.select<unknown>(
-          "SELECT id FROM products WHERE sku = $1 LIMIT 1",
-          [sku]
-        );
-        if (Array.isArray(dup) && dup.length > 0) {
-          skippedDuplicates += 1;
-          continue;
-        }
+      const barcode = normalizeBarcode(input.barcode);
+      // Match on barcode when the row has one; otherwise on the product name,
+      // so re-importing the same stock file does not duplicate products or
+      // add their opening stock twice. Rows inserted earlier in this import
+      // are visible here (same transaction connection).
+      const duplicateQuery = barcode
+        ? {
+            params: [barcode],
+            sql: "SELECT id FROM products WHERE barcode = $1 LIMIT 1",
+          }
+        : {
+            params: [input.name],
+            sql: "SELECT id FROM products WHERE is_active = 1 AND lower(trim(name)) = lower(trim($1)) LIMIT 1",
+          };
+      // biome-ignore lint/performance/noAwaitInLoops: statements must run one at a time on the single transaction connection
+      const dup = await db.select<unknown>(
+        duplicateQuery.sql,
+        duplicateQuery.params
+      );
+      if (Array.isArray(dup) && dup.length > 0) {
+        skippedDuplicates += 1;
+        continue;
       }
 
       const id = crypto.randomUUID();
-      const barcode = normalizeBarcode(input.barcode);
       const openingQty = input.opening_qty ?? 0;
 
       await db.execute(
-        `INSERT INTO products (id, name, sku, barcode, on_hand_qty, sale_price, cost_price, currency, condition, low_stock_threshold, is_active, created_at)
-         VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, $9, 1, $10)`,
+        `INSERT INTO products (id, name, sku, barcode, on_hand_qty, sale_price, cost_price, currency, condition, is_active, created_at)
+         VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, 1, $9)`,
         [
           id,
           input.name,
-          sku,
+          null,
           barcode,
           input.sale_price,
           input.cost_price,
           input.currency,
           input.condition,
-          input.low_stock_threshold,
           now,
         ]
       );

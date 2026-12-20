@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test as it } from "vitest";
 import { createSaleAtomic } from "@/domain/sales/create-sale";
 import { returnSaleAtomic } from "@/domain/sales/return-sale";
 import type { MutableSaleStore, SaleRecord } from "@/domain/types";
@@ -31,7 +31,7 @@ function storeAfterSale(): { store: MutableSaleStore; sale: SaleRecord } {
 }
 
 describe("returnSaleAtomic", () => {
-  test("restores stock and marks sale returned", () => {
+  it("restores stock and marks sale returned", () => {
     const { store, sale } = storeAfterSale();
     expect(store.products.get("p1")?.onHandQty).toBe(8);
 
@@ -48,7 +48,7 @@ describe("returnSaleAtomic", () => {
     expect(returns[0]?.refId).toBe(`return:${sale.id}`);
   });
 
-  test("rejects when sale already returned", () => {
+  it("rejects when sale already returned", () => {
     const { store, sale } = storeAfterSale();
     expect(
       returnSaleAtomic(store, { cashierId: "u1", originalSaleId: sale.id }).ok
@@ -69,7 +69,7 @@ describe("returnSaleAtomic", () => {
     );
   });
 
-  test("rejects unknown sale id", () => {
+  it("rejects unknown sale id", () => {
     const { store } = storeAfterSale();
     const ret = returnSaleAtomic(store, {
       cashierId: "u1",

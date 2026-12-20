@@ -1,34 +1,25 @@
-import { describe, expect, test } from "vitest";
-import {
-  formValuesToDelta,
-  inventoryFormSchema,
-} from "@/domain/inventory/schemas";
+import { describe, expect, test as it } from "vitest";
+import { stockCountSchema } from "./schemas";
 
-describe("formValuesToDelta", () => {
-  test("purchase positive", () => {
-    const v = inventoryFormSchema.parse({
-      movementType: "purchase",
-      productId: "p1",
-      qty: 5,
-    });
-    expect(formValuesToDelta(v)).toBe(5);
+describe("stockCountSchema", () => {
+  it("accepts a counted quantity of zero (shelf is empty)", () => {
+    expect(
+      stockCountSchema.parse({ counted_qty: 0, product_id: "p1" }).counted_qty
+    ).toBe(0);
   });
 
-  test("sale negative", () => {
-    const v = inventoryFormSchema.parse({
-      movementType: "sale",
-      productId: "p1",
-      qty: 3,
-    });
-    expect(formValuesToDelta(v)).toBe(-3);
+  it("rejects negative or fractional counts", () => {
+    expect(
+      stockCountSchema.safeParse({ counted_qty: -1, product_id: "p1" }).success
+    ).toBe(false);
+    expect(
+      stockCountSchema.safeParse({ counted_qty: 1.5, product_id: "p1" }).success
+    ).toBe(false);
   });
 
-  test("adjustment signed", () => {
-    const v = inventoryFormSchema.parse({
-      adjustmentDelta: -2,
-      movementType: "adjustment",
-      productId: "p1",
-    });
-    expect(formValuesToDelta(v)).toBe(-2);
+  it("requires a product", () => {
+    expect(
+      stockCountSchema.safeParse({ counted_qty: 3, product_id: "" }).success
+    ).toBe(false);
   });
 });

@@ -1,8 +1,8 @@
 # Mudir brand assets
 
-| File | Use |
-|---|---|
-| `logo.png` | App UI wordmark (sidebar, login, onboarding) |
+| File            | Use                                                  |
+| --------------- | ---------------------------------------------------- |
+| `logo.png`      | App UI wordmark (sidebar, login, onboarding)         |
 | `logo-icon.png` | Square source for `pnpm tauri icon` (auto-generated) |
 
 See [`docs/brand-book.md`](../../docs/brand-book.md) for colors, typography, and bilingual naming (**مدیر — Mudir**, **فروشگاه** not مغازه).

@@ -3,10 +3,10 @@
 import { Cloud, CloudOff } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { getBackupStatus } from "@/bridge/backup";
+import type { GoogleDriveStatus } from "@/bridge/google-drive";
 import {
   connectGoogleDrive,
   disconnectGoogleDrive,
-  type GoogleDriveStatus,
   getGoogleDriveStatus,
   setGoogleDriveAutoUpload,
   uploadBackupToGoogleDrive,

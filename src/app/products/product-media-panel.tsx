@@ -2,6 +2,11 @@
 
 import { Plus, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import type {
+  ProductDocumentRow,
+  ProductImageRow,
+  ProductKitRow,
+} from "@/bridge/product-media";
 import {
   addProductDocument,
   addProductImage,
@@ -11,13 +16,11 @@ import {
   listProductDocuments,
   listProductImages,
   listProductKitItems,
-  type ProductDocumentRow,
-  type ProductImageRow,
-  type ProductKitRow,
   pickAndCopyProductAsset,
   removeProductKitItem,
 } from "@/bridge/product-media";
-import { listProducts, type ProductRow } from "@/bridge/products";
+import type { ProductRow } from "@/bridge/products";
+import { listProducts } from "@/bridge/products";
 import { AssetPreview } from "@/components/asset-preview";
 import { ProductCombobox } from "@/components/product-combobox";
 import { Button } from "@/components/ui/button";
@@ -35,6 +38,7 @@ import {
 } from "@/components/ui/table";
 import { useI18n } from "@/i18n/hooks";
 import { toastSuccess, toastTranslatedError } from "@/lib/app-toast";
+import { confirmAction } from "@/lib/native-dialog";
 import { isMudirDesktop } from "@/lib/runtime";
 
 interface ProductMediaPanelProps {
@@ -67,6 +71,23 @@ export function ProductMediaPanel({ product }: ProductMediaPanelProps) {
   useEffect(() => {
     refresh().catch(() => undefined);
   }, [refresh]);
+
+  const removeAfterConfirm = async (remove: () => Promise<unknown>) => {
+    const confirmed = await confirmAction(
+      t("common.deleteConfirm"),
+      t("common.delete")
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await remove();
+      toastSuccess(t("common.toast.deleted"));
+      await refresh();
+    } catch (e: unknown) {
+      toastTranslatedError(t, e);
+    }
+  };
 
   const addKit = async () => {
     if (!componentId) {
@@ -175,12 +196,9 @@ export function ProductMediaPanel({ product }: ProductMediaPanelProps) {
                     <Button
                       data-icon="inline-start"
                       onClick={() => {
-                        removeProductKitItem(item.id)
-                          .then(() => {
-                            toastSuccess(t("common.toast.deleted"));
-                            return refresh();
-                          })
-                          .catch((e: unknown) => toastTranslatedError(t, e));
+                        removeAfterConfirm(() =>
+                          removeProductKitItem(item.id)
+                        ).catch(() => undefined);
                       }}
                       size="sm"
                       type="button"
@@ -212,12 +230,9 @@ export function ProductMediaPanel({ product }: ProductMediaPanelProps) {
               />
               <Button
                 onClick={() => {
-                  deleteProductImage(image.id)
-                    .then(() => {
-                      toastSuccess(t("common.toast.deleted"));
-                      return refresh();
-                    })
-                    .catch((e: unknown) => toastTranslatedError(t, e));
+                  removeAfterConfirm(() => deleteProductImage(image.id)).catch(
+                    () => undefined
+                  );
                 }}
                 size="sm"
                 type="button"
@@ -245,8 +260,11 @@ export function ProductMediaPanel({ product }: ProductMediaPanelProps) {
       <section>
         <h3 className="mb-3 font-medium">{t("products.documents")}</h3>
         <Field className="mb-3 max-w-sm">
-          <Label>{t("products.documentTitle")}</Label>
+          <Label htmlFor="product-media-panel-products-documentTitle">
+            {t("products.documentTitle")}
+          </Label>
           <Input
+            id="product-media-panel-products-documentTitle"
             onChange={(e) => setDocTitle(e.target.value)}
             value={docTitle}
           />
@@ -267,7 +285,7 @@ export function ProductMediaPanel({ product }: ProductMediaPanelProps) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("validation.nameRequired")}</TableHead>
+              <TableHead>{t("products.documentTitle")}</TableHead>
               <TableHead>{t("common.actions")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -278,12 +296,9 @@ export function ProductMediaPanel({ product }: ProductMediaPanelProps) {
                 <TableCell>
                   <Button
                     onClick={() => {
-                      deleteProductDocument(doc.id)
-                        .then(() => {
-                          toastSuccess(t("common.toast.deleted"));
-                          return refresh();
-                        })
-                        .catch((e: unknown) => toastTranslatedError(t, e));
+                      removeAfterConfirm(() =>
+                        deleteProductDocument(doc.id)
+                      ).catch(() => undefined);
                     }}
                     size="sm"
                     type="button"

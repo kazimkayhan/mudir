@@ -1,11 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test as it } from "vitest";
 import {
   purchaseLinesTotalCost,
   recordPurchaseSchema,
 } from "@/domain/purchases/schemas";
 
 describe("recordPurchaseSchema", () => {
-  test("accepts minimal valid payload", () => {
+  it("accepts minimal valid payload", () => {
     const v = recordPurchaseSchema.parse({
       cashierId: "c1",
       lines: [{ productId: "p1", quantity: 2, unitCost: 5 }],
@@ -13,14 +13,14 @@ describe("recordPurchaseSchema", () => {
     expect(v.lines).toHaveLength(1);
   });
 
-  test("rejects empty lines", () => {
+  it("rejects empty lines", () => {
     const r = recordPurchaseSchema.safeParse({ cashierId: "c1", lines: [] });
     expect(r.success).toBe(false);
   });
 });
 
 describe("purchaseLinesTotalCost", () => {
-  test("matches line sum", () => {
+  it("matches line sum", () => {
     expect(
       purchaseLinesTotalCost([
         { quantity: 2, unitCost: 3 },

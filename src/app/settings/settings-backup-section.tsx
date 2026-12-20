@@ -5,12 +5,14 @@ import { DatabaseBackup, FolderOpen, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { CustomerImportDialog } from "@/app/customers/customer-import-dialog";
 import { ProductImportDialog } from "@/app/products/product-import-dialog";
+import type { BackupStatus } from "@/bridge/backup";
 import {
-  type BackupStatus,
   createBackupBundle,
+  finishRestoreSession,
   getBackupStatus,
   openBackupFolder,
   restoreBackupBundle,
+  restoreRawDatabase,
   setAutoDailyBackup,
   todayBackupFileName,
 } from "@/bridge/backup";
@@ -19,8 +21,8 @@ import {
   exportProductsCsv,
   exportSuppliersCsv,
 } from "@/bridge/data-export";
-import type { BusinessSettings } from "@/bridge/settings";
-import { getStoragePaths, type StoragePaths } from "@/bridge/storage";
+import type { StoragePaths } from "@/bridge/storage";
+import { getStoragePaths } from "@/bridge/storage";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -41,14 +43,12 @@ import { isMudirDesktop } from "@/lib/runtime";
 interface SettingsBackupSectionProps {
   busy: boolean;
   onError: (message: string) => void;
-  profile: BusinessSettings | null;
   setBusy: (busy: boolean) => void;
 }
 
 export function SettingsBackupSection({
   busy,
   onError,
-  profile,
   setBusy,
 }: SettingsBackupSectionProps) {
   const { t } = useI18n();
@@ -80,7 +80,7 @@ export function SettingsBackupSection({
   }, [loadBackupStatus]);
 
   const runBackup = async () => {
-    if (!(isMudirDesktop() && profile)) {
+    if (!isMudirDesktop()) {
       return;
     }
     setBusy(true);
@@ -94,10 +94,7 @@ export function SettingsBackupSection({
       if (!destPath) {
         return;
       }
-      await createBackupBundle(
-        destPath,
-        profile.tradeName ?? profile.storeName
-      );
+      await createBackupBundle(destPath);
       toastSuccess(t("data.backup.success"));
       await loadBackupStatus();
     } catch (e: unknown) {
@@ -132,13 +129,12 @@ export function SettingsBackupSection({
         return;
       }
       if (selected.endsWith(".db")) {
-        const { invoke } = await import("@tauri-apps/api/core");
-        await invoke("restore_mudir_database", { srcPath: selected });
+        await restoreRawDatabase(selected);
       } else {
         await restoreBackupBundle(selected);
       }
       toastWarning(t("data.restore.done"));
-      await loadBackupStatus();
+      finishRestoreSession();
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       onError(msg);
@@ -157,47 +153,47 @@ export function SettingsBackupSection({
         </CardHeader>
         <CardContent className="space-y-6">
           {storagePaths ? (
-            <div className="space-y-2 rounded-lg border bg-muted/30 p-4">
-              <p className="font-medium text-sm">{t("data.storage.title")}</p>
-              <dl className="space-y-1 text-muted-foreground text-sm">
+            <div className="bg-muted/30 space-y-2 rounded-lg border p-4">
+              <p className="text-sm font-medium">{t("data.storage.title")}</p>
+              <dl className="text-muted-foreground space-y-1 text-sm">
                 <div>
-                  <dt className="inline font-medium text-foreground">
+                  <dt className="text-foreground inline font-medium">
                     {t("data.storage.dataRoot")}:{" "}
                   </dt>
-                  <dd className="inline break-all font-mono text-xs">
+                  <dd className="inline font-mono text-xs break-all">
                     {storagePaths.dataRoot}
                   </dd>
                 </div>
                 <div>
-                  <dt className="inline font-medium text-foreground">
+                  <dt className="text-foreground inline font-medium">
                     {t("data.storage.databasePath")}:{" "}
                   </dt>
-                  <dd className="inline break-all font-mono text-xs">
+                  <dd className="inline font-mono text-xs break-all">
                     {storagePaths.databasePath}
                   </dd>
                 </div>
                 <div>
-                  <dt className="inline font-medium text-foreground">
+                  <dt className="text-foreground inline font-medium">
                     {t("data.storage.databaseUri")}:{" "}
                   </dt>
-                  <dd className="inline break-all font-mono text-xs">
+                  <dd className="inline font-mono text-xs break-all">
                     {storagePaths.databaseUri}
                   </dd>
                 </div>
                 <div>
-                  <dt className="inline font-medium text-foreground">
+                  <dt className="text-foreground inline font-medium">
                     {t("data.storage.backupsDir")}:{" "}
                   </dt>
-                  <dd className="inline break-all font-mono text-xs">
+                  <dd className="inline font-mono text-xs break-all">
                     {storagePaths.backupsDir}
                   </dd>
                 </div>
                 {storagePaths.legacyDatabasePath ? (
                   <div>
-                    <dt className="inline font-medium text-foreground">
+                    <dt className="text-foreground inline font-medium">
                       {t("data.storage.legacyPath")}:{" "}
                     </dt>
-                    <dd className="inline break-all font-mono text-xs">
+                    <dd className="inline font-mono text-xs break-all">
                       {storagePaths.legacyDatabasePath}
                     </dd>
                   </div>
@@ -207,7 +203,7 @@ export function SettingsBackupSection({
           ) : null}
 
           <div className="space-y-2">
-            <p className="font-medium text-sm">{t("data.backup.autoTitle")}</p>
+            <p className="text-sm font-medium">{t("data.backup.autoTitle")}</p>
             <p className="text-muted-foreground text-sm">
               {t("data.backup.autoDesc")}
             </p>
@@ -277,7 +273,7 @@ export function SettingsBackupSection({
           </div>
 
           <div className="space-y-2">
-            <p className="font-medium text-sm">{t("data.export.title")}</p>
+            <p className="text-sm font-medium">{t("data.export.title")}</p>
             <div className="flex flex-wrap gap-2">
               <Button
                 disabled={busy}
@@ -319,7 +315,7 @@ export function SettingsBackupSection({
           </div>
 
           <div className="space-y-2">
-            <p className="font-medium text-sm">{t("data.import.title")}</p>
+            <p className="text-sm font-medium">{t("data.import.title")}</p>
             <div className="flex flex-wrap gap-2">
               <Button
                 disabled={busy}

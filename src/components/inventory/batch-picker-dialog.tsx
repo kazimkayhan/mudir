@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type BatchRow, listBatches } from "@/bridge/batches";
+import type { BatchRow } from "@/bridge/batches";
+import { listBatches } from "@/bridge/batches";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,7 +69,7 @@ export function BatchPickerDialog({
             batches.map((batch) => (
               <li key={batch.id}>
                 <Button
-                  className="h-auto w-full justify-start whitespace-normal py-2 text-left"
+                  className="h-auto w-full justify-start py-2 text-left whitespace-normal"
                   onClick={() => {
                     onSelect(batch);
                     onClose();

@@ -28,6 +28,7 @@ export async function applySaleLineBatches(
   );
 
   for (const pick of picks) {
+    // biome-ignore lint/performance/noAwaitInLoops: statements must run one at a time on the single transaction connection
     await db.execute(
       "INSERT INTO sale_item_batches (id, sale_item_id, batch_id, quantity) VALUES ($1, $2, $3, $4)",
       [crypto.randomUUID(), saleItemId, pick.batchId, pick.quantity]

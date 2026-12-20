@@ -4,13 +4,13 @@ import { Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/i18n/hooks";
+import type { ThemeMode } from "@/lib/theme";
 import {
   applyTheme,
   initThemeListeners,
   readStoredThemeMode,
   resolveTheme,
   setStoredTheme,
-  type ThemeMode,
 } from "@/lib/theme";
 
 const cycle: ThemeMode[] = ["light", "dark", "system"];

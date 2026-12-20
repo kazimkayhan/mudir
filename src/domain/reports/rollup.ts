@@ -27,7 +27,7 @@ export function salesMapToChartSeries(
   const end = new Date(endDate);
   end.setUTCHours(0, 0, 0, 0);
   const series: { day: string; total: number }[] = [];
-  for (let i = dayCount - 1; i >= 0; i--) {
+  for (let i = dayCount - 1; i >= 0; i -= 1) {
     const d = new Date(end);
     d.setUTCDate(d.getUTCDate() - i);
     const key = d.toISOString().slice(0, 10);
@@ -67,7 +67,8 @@ export function rollupSalesByChannel(
   }
   return {
     inStore,
-    net: inStore + online - returns,
+    // Returned sales are already left out of inStore and online.
+    net: inStore + online,
     online,
     returns,
   };

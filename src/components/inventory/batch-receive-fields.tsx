@@ -37,12 +37,13 @@ export function BatchReceiveFields({
 
   if (mode === "serial") {
     return (
-      <div className="space-y-2 rounded-md border bg-muted/30 p-3">
-        <p className="font-medium text-xs">{t("inventory.serialNumbers")}</p>
+      <div className="bg-muted/30 space-y-2 rounded-md border p-3">
+        <p className="text-xs font-medium">{t("inventory.serialNumbers")}</p>
         {meta.serialSlots.map((slot, index) => (
           <Field key={slot.id}>
-            <Label>{`${t("inventory.serial")} ${index + 1}`}</Label>
+            <Label htmlFor="batch-receive-fields-inventory-serial">{`${t("inventory.serial")} ${index + 1}`}</Label>
             <Input
+              id="batch-receive-fields-inventory-serial"
               onChange={(e) => {
                 const serialSlots = meta.serialSlots.map((entry) =>
                   entry.id === slot.id
@@ -60,18 +61,24 @@ export function BatchReceiveFields({
   }
 
   return (
-    <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+    <div className="bg-muted/30 space-y-2 rounded-md border p-3">
       <Field>
-        <Label>{t("inventory.lotNumber")}</Label>
+        <Label htmlFor="batch-receive-fields-inventory-lotNumber">
+          {t("inventory.lotNumber")}
+        </Label>
         <Input
+          id="batch-receive-fields-inventory-lotNumber"
           onChange={(e) => onChange({ ...meta, lotNumber: e.target.value })}
           value={meta.lotNumber ?? ""}
         />
       </Field>
       {mode === "lot_expiry" ? (
         <Field>
-          <Label>{t("inventory.expiryDate")}</Label>
+          <Label htmlFor="batch-receive-fields-inventory-expiryDate">
+            {t("inventory.expiryDate")}
+          </Label>
           <Input
+            id="batch-receive-fields-inventory-expiryDate"
             onChange={(e) => onChange({ ...meta, expiryDate: e.target.value })}
             type="date"
             value={meta.expiryDate ?? ""}

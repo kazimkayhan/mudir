@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test as it } from "vitest";
 import {
   computePlLite,
   rollupSalesByChannel,
@@ -7,7 +7,7 @@ import {
 } from "@/domain/reports/rollup";
 
 describe("rollupSalesByDay", () => {
-  test("sums by day and skips returned sales", () => {
+  it("sums by day and skips returned sales", () => {
     const map = rollupSalesByDay([
       {
         created_at: "2026-04-01T10:00:00.000Z",
@@ -31,7 +31,7 @@ describe("rollupSalesByDay", () => {
 });
 
 describe("salesMapToChartSeries", () => {
-  test("fills trailing range with zeros", () => {
+  it("fills trailing range with zeros", () => {
     const map = new Map([["2026-04-05", 10]]);
     const end = new Date("2026-04-06T12:00:00.000Z");
     const s = salesMapToChartSeries(map, 3, end);
@@ -45,7 +45,7 @@ describe("salesMapToChartSeries", () => {
 });
 
 describe("rollupSalesByChannel", () => {
-  test("splits in-store vs online and subtracts returns", () => {
+  it("splits in-store vs online and keeps returns out of net sales", () => {
     const totals = rollupSalesByChannel([
       { channel: "in_store", returned_at: null, total_amount: 100 },
       { channel: "online", returned_at: null, total_amount: 50 },
@@ -54,12 +54,12 @@ describe("rollupSalesByChannel", () => {
     expect(totals.inStore).toBe(100);
     expect(totals.online).toBe(50);
     expect(totals.returns).toBe(20);
-    expect(totals.net).toBe(130);
+    expect(totals.net).toBe(150);
   });
 });
 
 describe("computePlLite", () => {
-  test("computes net profit", () => {
+  it("computes net profit", () => {
     expect(computePlLite(1000, 400, 200)).toEqual({
       cogs: 400,
       expenses: 200,

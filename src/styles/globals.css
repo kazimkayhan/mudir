@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource-variable/noto-sans-arabic/wght.css";
 /* ejected from shadcn@4.9.0 */
 @theme inline {
   @keyframes accordion-down {
@@ -90,7 +91,10 @@
 
 @utility no-scrollbar {
   -ms-overflow-style: none;
-  scrollbar-width: none;
+
+  @supports (scrollbar-width: none) {
+    scrollbar-width: none;
+  }
 
   &::-webkit-scrollbar {
     display: none;
@@ -169,12 +173,9 @@
   color-scheme: dark;
 }
 
-body {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-}
-
 @theme inline {
-  --font-sans: var(--font-sans);
+  --font-sans:
+    "Noto Sans Arabic Variable", ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -262,5 +263,31 @@ body {
     display: none;
     -webkit-appearance: none;
     appearance: none;
+  }
+}
+
+/* Printing a receipt: show only the receipt, sized for narrow receipt paper. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-receipt,
+  .print-receipt * {
+    visibility: visible;
+  }
+
+  .print-receipt {
+    position: fixed;
+    inset-inline-start: 0;
+    top: 0;
+    width: 80mm;
+    padding: 4mm;
+    color: #000;
+    background: #fff;
+  }
+
+  .print-hidden {
+    display: none !important;
   }
 }

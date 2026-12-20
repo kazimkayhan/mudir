@@ -6,8 +6,8 @@ export interface CustomerImportRow {
   sourceLine: number;
 }
 
-const BOM_REGEX = /^\uFEFF/;
-const LINE_BREAK_REGEX = /\r?\n/;
+const BOM_REGEX = /^\uFEFF/u;
+const LINE_BREAK_REGEX = /\r?\n/u;
 
 function splitCsvLine(line: string): string[] {
   const cells: string[] = [];
@@ -37,7 +37,7 @@ function splitCsvLine(line: string): string[] {
 }
 
 function normalizeHeader(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, "_");
+  return value.trim().toLowerCase().replace(/\s+/gu, "_");
 }
 
 export function parseCustomerImportCsv(text: string): CustomerImportRow[] {

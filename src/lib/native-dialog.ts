@@ -1,4 +1,5 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
+import { translate } from "@/i18n";
 import { toastError, toastInfo, toastWarning } from "@/lib/app-toast";
 import { isMudirDesktop } from "@/lib/runtime";
 
@@ -14,7 +15,7 @@ function webConfirm(body: string, title?: string): Promise<boolean> {
       "background:var(--background,#fff);color:var(--foreground,#111);padding:1.25rem;border-radius:.75rem;max-width:24rem;width:calc(100% - 2rem);box-shadow:0 10px 30px rgba(0,0,0,.2)";
 
     const heading = document.createElement("h2");
-    heading.textContent = title ?? "Confirm";
+    heading.textContent = title ?? translate("common.confirm");
     heading.style.cssText = "margin:0 0 .75rem;font-size:1rem;font-weight:600";
 
     const messageEl = document.createElement("p");
@@ -26,11 +27,11 @@ function webConfirm(body: string, title?: string): Promise<boolean> {
 
     const cancelButton = document.createElement("button");
     cancelButton.type = "button";
-    cancelButton.textContent = "Cancel";
+    cancelButton.textContent = translate("common.cancel");
 
     const confirmButton = document.createElement("button");
     confirmButton.type = "button";
-    confirmButton.textContent = "OK";
+    confirmButton.textContent = translate("common.confirm");
 
     const close = (value: boolean) => {
       overlay.remove();
@@ -54,7 +55,12 @@ function webConfirm(body: string, title?: string): Promise<boolean> {
 
 export function confirmAction(body: string, title?: string): Promise<boolean> {
   if (isMudirDesktop()) {
-    return confirm(body, { kind: "warning", title });
+    return confirm(body, {
+      cancelLabel: translate("common.cancel"),
+      kind: "warning",
+      okLabel: translate("common.confirm"),
+      title,
+    });
   }
   return webConfirm(body, title);
 }

@@ -17,6 +17,7 @@ export async function createBatchesForPurchaseLine(
       throw new Error("validation.serialCountMismatch");
     }
     for (const serialNumber of serials) {
+      // biome-ignore lint/performance/noAwaitInLoops: statements must run one at a time on the single transaction connection
       await db.execute(
         `INSERT INTO inventory_batches (id, product_id, serial_number, qty_on_hand, unit_cost, status, purchase_line_id, received_at)
          VALUES ($1, $2, $3, 1, $4, 'available', $5, $6)`,

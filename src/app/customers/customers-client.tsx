@@ -3,8 +3,8 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
+import type { CustomerRow } from "@/bridge/customers";
 import {
-  type CustomerRow,
   insertCustomer,
   listCustomers,
   listOrdersForCustomer,
@@ -12,11 +12,15 @@ import {
   updateCustomer,
 } from "@/bridge/customers";
 import { exportCustomersCsv } from "@/bridge/data-export";
-import { type CustomerLedgerRow, getCustomerLedger } from "@/bridge/invoices";
+import {
+  fetchCustomerStatement,
+  listOpenSalesForCustomer,
+  recordSalePayment,
+} from "@/bridge/sale-payments";
 import { PageTitle } from "@/components/app-icons";
+import { CurrencyToggle, UsdRateField } from "@/components/currency-fields";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
-import { useModuleTour } from "@/components/onboarding/use-module-tour";
 import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -33,10 +37,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { parseCurrency } from "@/domain/money/currency";
+import type { OpenDebt } from "@/hooks/use-debt-payment";
+import { useDebtPayment } from "@/hooks/use-debt-payment";
 import type { TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/hooks";
 import { toastSuccess, toastTranslatedError } from "@/lib/app-toast";
-import { formatDate, formatMoney } from "@/lib/format";
+import { currencyLabel, formatDate, formatMoney } from "@/lib/format";
+import { isMudirDesktop } from "@/lib/runtime";
+import { getSaleAmounts } from "@/lib/sale-display";
+import { translateError } from "@/lib/translate-error";
 
 function saleChannelLabel(
   channel: string,
@@ -60,11 +70,21 @@ function orderStatusLabel(
   return translated === key ? status : translated;
 }
 
+/** A credit sale's unpaid balance, in the sale's currency. */
+const saleDebt = (
+  sale: { balance_due: number; currency_code: string | null } | undefined
+): OpenDebt | undefined =>
+  sale
+    ? { balance: sale.balance_due, currency: parseCurrency(sale.currency_code) }
+    : undefined;
+
 export function CustomersClient() {
-  const { t, locale } = useI18n();
-  useModuleTour();
-  const nameId = useId();
-  const phoneId = useId();
+  const { t } = useI18n();
+  const uid = useId();
+  const nameId = `${uid}-name`;
+  const phoneId = `${uid}-phone`;
+  const payAmountId = `${uid}-pay-amount`;
+  const payDateId = `${uid}-pay-date`;
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -75,15 +95,39 @@ export function CustomersClient() {
   const [licenseNumber, setLicenseNumber] = useState("");
   const [city, setCity] = useState("");
   const [email, setEmail] = useState("");
-  const [creditLimit, setCreditLimit] = useState(0);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [sales, setSales] = useState<
-    { id: string; total_amount: number; channel: string; created_at: string }[]
+    Awaited<ReturnType<typeof listSalesForCustomer>>
+  >([]);
+  const [openSales, setOpenSales] = useState<
+    Awaited<ReturnType<typeof listOpenSalesForCustomer>>
   >([]);
   const [orders, setOrders] = useState<
-    { id: string; status: string; total_amount: number; created_at: string }[]
+    Awaited<ReturnType<typeof listOrdersForCustomer>>
   >([]);
-  const [ledger, setLedger] = useState<CustomerLedgerRow[]>([]);
+  const [selectedSaleId, setSelectedSaleId] = useState("");
+  const [paymentDate, setPaymentDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [statementPayments, setStatementPayments] = useState<
+    Awaited<ReturnType<typeof fetchCustomerStatement>>["payments"]
+  >([]);
+
+  const selectedOpenSale = openSales.find((s) => s.id === selectedSaleId);
+  const payment = useDebtPayment(saleDebt(selectedOpenSale));
+  const {
+    amount: paymentAmount,
+    changeCurrency: onPaymentCurrencyChange,
+    currency: paymentCurrency,
+    needsRate: paymentNeedsRate,
+    payableBalance,
+    setAmount: setPaymentAmount,
+    setUsdRate: setPaymentRate,
+    usdRate: paymentRate,
+  } = payment;
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -106,7 +150,6 @@ export function CustomersClient() {
     setLicenseNumber("");
     setCity("");
     setEmail("");
-    setCreditLimit(0);
     setDialogOpen(true);
   };
 
@@ -118,19 +161,23 @@ export function CustomersClient() {
     setLicenseNumber(c.license_number ?? "");
     setCity(c.city ?? "");
     setEmail(c.email ?? "");
-    setCreditLimit(c.credit_limit ?? 0);
     setDialogOpen(true);
   };
 
   const save = async () => {
+    if (!name.trim()) {
+      setSaveError(t("validation.nameRequired"));
+      return;
+    }
+    setSaveError(null);
+    setSaveBusy(true);
     try {
       const payload = {
         businessName,
         city,
-        creditLimit,
         email,
         licenseNumber,
-        name,
+        name: name.trim(),
         phone,
       };
       if (editCustomer) {
@@ -145,20 +192,64 @@ export function CustomersClient() {
       await refresh();
     } catch (e: unknown) {
       toastTranslatedError(t, e);
-      setError(e instanceof Error ? e.message : String(e));
+      setSaveError(
+        translateError(t, e instanceof Error ? e.message : String(e))
+      );
+    } finally {
+      setSaveBusy(false);
     }
   };
 
   const showDetail = async (id: string) => {
     setDetailId(id);
-    const [s, o, ledgerRows] = await Promise.all([
+    const [s, o, open, statement] = await Promise.all([
       listSalesForCustomer(id),
       listOrdersForCustomer(id),
-      getCustomerLedger(id),
+      listOpenSalesForCustomer(id),
+      fetchCustomerStatement(id),
     ]);
     setSales(s);
     setOrders(o);
-    setLedger(ledgerRows);
+    setOpenSales(open);
+    setStatementPayments(statement.payments);
+    const [firstOpen] = open;
+    setSelectedSaleId(firstOpen?.id ?? "");
+    payment.startPaying(saleDebt(firstOpen));
+    setPaymentDate(new Date().toISOString().slice(0, 10));
+  };
+
+  const onSelectOpenSale = (saleId: string) => {
+    setSelectedSaleId(saleId);
+    payment.startPaying(saleDebt(openSales.find((s) => s.id === saleId)));
+  };
+
+  const submitSalePayment = async () => {
+    if (!(detailId && selectedSaleId)) {
+      return;
+    }
+    const sale = openSales.find((s) => s.id === selectedSaleId);
+    if (!sale) {
+      return;
+    }
+    setError(null);
+    setPaymentBusy(true);
+    try {
+      await recordSalePayment({
+        amount: paymentAmount,
+        currency: paymentCurrency,
+        paymentDate: `${paymentDate}T12:00:00.000Z`,
+        saleId: selectedSaleId,
+        usdRate: payment.submitRate,
+      });
+      toastSuccess(t("pos.toast.paymentRecorded"));
+      await showDetail(detailId);
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      toastTranslatedError(t, e);
+      setError(translateError(t, message));
+    } finally {
+      setPaymentBusy(false);
+    }
   };
 
   const columns: ColumnDef<CustomerRow>[] = [
@@ -169,8 +260,8 @@ export function CustomersClient() {
     {
       accessorKey: "phone",
       cell: ({ getValue }) => {
-        const phone = getValue() as string | null;
-        return phone && phone.length > 0 ? phone : "—";
+        const value = getValue() as string | null;
+        return value && value.length > 0 ? value : "—";
       },
       header: t("orders.source.phone"),
     },
@@ -211,12 +302,7 @@ export function CustomersClient() {
         <div className="flex items-center justify-between gap-4">
           <PageTitle href="/customers">{t("customers.title")}</PageTitle>
           <div className="flex gap-2">
-            <Button
-              data-icon="inline-start"
-              data-tour="customers-add"
-              onClick={openCreate}
-              type="button"
-            >
+            <Button data-icon="inline-start" onClick={openCreate} type="button">
               <Plus aria-hidden />
               {t("common.add")}
             </Button>
@@ -268,7 +354,7 @@ export function CustomersClient() {
           </DialogHeader>
           <FieldGroup>
             <Field>
-              <Label htmlFor={nameId}>{t("validation.nameRequired")}</Label>
+              <Label htmlFor={nameId}>{t("common.name")}</Label>
               <Input
                 dir="auto"
                 id={nameId}
@@ -290,39 +376,50 @@ export function CustomersClient() {
               />
             </Field>
             <Field>
-              <Label>{t("customers.businessName")}</Label>
+              <Label htmlFor="customers-customers-businessName">
+                {t("customers.businessName")}
+              </Label>
               <Input
+                id="customers-customers-businessName"
                 onChange={(e) => setBusinessName(e.target.value)}
                 value={businessName}
               />
             </Field>
             <Field>
-              <Label>{t("customers.licenseNumber")}</Label>
+              <Label htmlFor="customers-customers-licenseNumber">
+                {t("customers.licenseNumber")}
+              </Label>
               <Input
+                id="customers-customers-licenseNumber"
                 onChange={(e) => setLicenseNumber(e.target.value)}
                 value={licenseNumber}
               />
             </Field>
             <Field>
-              <Label>{t("setup.city")}</Label>
-              <Input onChange={(e) => setCity(e.target.value)} value={city} />
+              <Label htmlFor="customers-setup-city">{t("setup.city")}</Label>
+              <Input
+                id="customers-setup-city"
+                onChange={(e) => setCity(e.target.value)}
+                value={city}
+              />
             </Field>
             <Field>
-              <Label>{t("auth.email")}</Label>
+              <Label htmlFor="customers-auth-email">{t("auth.email")}</Label>
               <Input
+                autoComplete="off"
+                dir="ltr"
+                id="customers-auth-email"
                 onChange={(e) => setEmail(e.target.value)}
+                spellCheck={false}
                 type="email"
                 value={email}
               />
             </Field>
-            <Field>
-              <Label>{t("customers.creditLimit")}</Label>
-              <NumberInput
-                min={0}
-                onValueChange={(value) => setCreditLimit(value ?? 0)}
-                value={creditLimit}
-              />
-            </Field>
+            {saveError ? (
+              <p className="text-destructive text-sm" role="alert">
+                {saveError}
+              </p>
+            ) : null}
           </FieldGroup>
           <DialogFooter>
             <Button
@@ -333,12 +430,13 @@ export function CustomersClient() {
               {t("common.cancel")}
             </Button>
             <Button
+              disabled={saveBusy}
               onClick={() => {
                 save().catch(() => undefined);
               }}
               type="button"
             >
-              {t("common.save")}
+              {saveBusy ? t("common.loading") : t("common.save")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -349,33 +447,137 @@ export function CustomersClient() {
           <DialogHeader>
             <DialogTitle>{t("customers.history")}</DialogTitle>
           </DialogHeader>
-          <Tabs defaultValue="sales">
+          <Tabs defaultValue={openSales.length > 0 ? "balances" : "sales"}>
             <TabsList>
+              <TabsTrigger type="button" value="balances">
+                {t("payments.openBalances")}
+              </TabsTrigger>
               <TabsTrigger type="button" value="sales">
-                {t("nav.pos")}
+                {t("sales.tabs.checkout")}
               </TabsTrigger>
               <TabsTrigger type="button" value="orders">
-                {t("nav.orders")}
+                {t("sales.tabs.orders")}
               </TabsTrigger>
-              <TabsTrigger type="button" value="ledger">
-                {t("customers.ledger")}
+              <TabsTrigger type="button" value="statement">
+                {t("customers.statement")}
               </TabsTrigger>
             </TabsList>
+            <TabsContent value="balances">
+              <Card>
+                <CardContent className="space-y-4 pt-4 text-sm">
+                  {openSales.length === 0 ? (
+                    <p className="text-muted-foreground">—</p>
+                  ) : (
+                    <>
+                      <ul className="divide-border divide-y rounded-md border">
+                        {openSales.map((s) => (
+                          <li className="px-3 py-2" key={s.id}>
+                            <button
+                              className={`flex w-full justify-between gap-2 text-start ${
+                                selectedSaleId === s.id
+                                  ? "text-primary font-medium"
+                                  : ""
+                              }`}
+                              onClick={() => onSelectOpenSale(s.id)}
+                              type="button"
+                            >
+                              <span>{formatDate(s.created_at)}</span>
+                              <span>
+                                {formatMoney(s.balance_due, s.currency_code)}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      {selectedSaleId ? (
+                        <FieldGroup>
+                          <Field>
+                            {/* biome-ignore lint/a11y/noLabelWithoutControl: labels the currency button group below */}
+                            <Label>{t("payments.payCurrency")}</Label>
+                            <CurrencyToggle
+                              label={t("payments.payCurrency")}
+                              onValueChange={onPaymentCurrencyChange}
+                              value={paymentCurrency}
+                            />
+                          </Field>
+                          {paymentNeedsRate ? (
+                            <UsdRateField
+                              onValueChange={setPaymentRate}
+                              value={paymentRate}
+                            />
+                          ) : null}
+                          <Field>
+                            <Label htmlFor={payAmountId}>
+                              {t("payments.paymentAmountIn", {
+                                currency: currencyLabel(paymentCurrency),
+                              })}
+                            </Label>
+                            <NumberInput
+                              id={payAmountId}
+                              max={payableBalance}
+                              min={0}
+                              onValueChange={(value) =>
+                                setPaymentAmount(value ?? 0)
+                              }
+                              value={paymentAmount}
+                            />
+                          </Field>
+                          <Field>
+                            <Label htmlFor={payDateId}>
+                              {t("payments.paymentDate")}
+                            </Label>
+                            <Input
+                              id={payDateId}
+                              onChange={(e) => setPaymentDate(e.target.value)}
+                              type="date"
+                              value={paymentDate}
+                            />
+                          </Field>
+                          <Button
+                            disabled={
+                              paymentBusy ||
+                              paymentAmount <= 0 ||
+                              payableBalance === undefined ||
+                              paymentAmount > payableBalance ||
+                              !isMudirDesktop()
+                            }
+                            onClick={() => {
+                              submitSalePayment().catch(() => undefined);
+                            }}
+                            type="button"
+                          >
+                            {paymentBusy
+                              ? t("common.loading")
+                              : t("customers.recordPayment")}
+                          </Button>
+                        </FieldGroup>
+                      ) : null}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
             <TabsContent value="sales">
               <Card>
                 <CardContent className="space-y-2 pt-4 text-sm">
                   {sales.length === 0 ? (
                     <p className="text-muted-foreground">—</p>
                   ) : (
-                    sales.map((s) => (
-                      <div className="flex justify-between gap-2" key={s.id}>
-                        <span>{formatDate(s.created_at, locale)}</span>
-                        <span>
-                          {formatMoney(s.total_amount, "AFN", locale)} (
-                          {saleChannelLabel(s.channel, t)})
-                        </span>
-                      </div>
-                    ))
+                    sales.map((s) => {
+                      const { balanceDue } = getSaleAmounts(s);
+                      return (
+                        <div className="flex justify-between gap-2" key={s.id}>
+                          <span>{formatDate(s.created_at)}</span>
+                          <span>
+                            {formatMoney(s.total_amount, s.currency_code)} (
+                            {saleChannelLabel(s.channel, t)})
+                            {balanceDue > 0
+                              ? ` · ${t("payments.balanceDue")}: ${formatMoney(balanceDue, s.currency_code)}`
+                              : ""}
+                          </span>
+                        </div>
+                      );
+                    })
                   )}
                 </CardContent>
               </Card>
@@ -388,10 +590,10 @@ export function CustomersClient() {
                   ) : (
                     orders.map((o) => (
                       <div className="flex justify-between gap-2" key={o.id}>
-                        <span>{formatDate(o.created_at, locale)}</span>
+                        <span>{formatDate(o.created_at)}</span>
                         <span>{orderStatusLabel(o.status, t)}</span>
                         <span>
-                          {formatMoney(o.total_amount, "AFN", locale)}
+                          {formatMoney(o.total_amount, o.currency_code)}
                         </span>
                       </div>
                     ))
@@ -399,42 +601,47 @@ export function CustomersClient() {
                 </CardContent>
               </Card>
             </TabsContent>
-            <TabsContent value="ledger">
+            <TabsContent value="statement">
               <Card>
-                <CardContent className="space-y-2 pt-4 text-sm">
-                  {ledger.length === 0 ? (
-                    <p className="text-muted-foreground">—</p>
-                  ) : (
-                    (() => {
-                      let running = 0;
-                      return ledger.map((row) => {
-                        running += row.debit - row.credit;
-                        return (
-                          <div
-                            className="flex flex-wrap justify-between gap-2 border-b pb-2"
-                            key={`${row.type}-${row.id}`}
-                          >
-                            <span>{row.date}</span>
-                            <span>{row.reference}</span>
-                            <span>
-                              {row.debit > 0
-                                ? formatMoney(row.debit, "AFN", locale)
-                                : "—"}
-                            </span>
-                            <span>
-                              {row.credit > 0
-                                ? formatMoney(row.credit, "AFN", locale)
-                                : "—"}
-                            </span>
-                            <span className="w-full text-muted-foreground text-xs">
-                              {t("customers.balance")}:{" "}
-                              {formatMoney(running, "AFN", locale)}
-                            </span>
-                          </div>
-                        );
-                      });
-                    })()
-                  )}
+                <CardContent className="space-y-4 pt-4 text-sm">
+                  <div>
+                    <h4 className="mb-2 font-medium">
+                      {t("payments.openBalances")}
+                    </h4>
+                    {openSales.length === 0 ? (
+                      <p className="text-muted-foreground">—</p>
+                    ) : (
+                      openSales.map((s) => (
+                        <div
+                          className="flex justify-between gap-2 border-b py-1"
+                          key={s.id}
+                        >
+                          <span>{formatDate(s.created_at)}</span>
+                          <span>
+                            {formatMoney(s.balance_due, s.currency_code)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div>
+                    <h4 className="mb-2 font-medium">
+                      {t("customers.recentPayments")}
+                    </h4>
+                    {statementPayments.length === 0 ? (
+                      <p className="text-muted-foreground">—</p>
+                    ) : (
+                      statementPayments.map((p) => (
+                        <div
+                          className="flex justify-between gap-2 border-b py-1"
+                          key={`${p.sale_id}-${p.created_at}`}
+                        >
+                          <span>{formatDate(p.created_at)}</span>
+                          <span>{formatMoney(p.amount, p.currency_code)}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             </TabsContent>

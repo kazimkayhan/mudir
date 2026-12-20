@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+// biome-ignore lint/correctness/noUnresolvedImports: Suspense is exported by react; biome resolver false positive
 import { Suspense, useEffect, useState } from "react";
 import { ProductMediaPanel } from "@/app/products/product-media-panel";
 import { listBatches } from "@/bridge/batches";
-import { getProductById, type ProductRow } from "@/bridge/products";
+import type { ProductRow } from "@/bridge/products";
+import { getProductById } from "@/bridge/products";
 import { PageTitle } from "@/components/app-icons";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +25,7 @@ import { useI18n } from "@/i18n/hooks";
 import { formatMoney } from "@/lib/format";
 
 function ProductDetailContent() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const searchParams = useSearchParams();
   const productId = searchParams.get("id")?.trim() ?? "";
   const [product, setProduct] = useState<ProductRow | null>(null);
@@ -54,7 +56,7 @@ function ProductDetailContent() {
   if (!productId) {
     return (
       <main className="mx-auto max-w-4xl px-6 pb-6">
-        <p className="mt-8 text-muted-foreground text-sm">
+        <p className="text-muted-foreground mt-8 text-sm">
           {t("common.empty")}
         </p>
         <Button asChild className="mt-4" type="button" variant="outline">
@@ -87,11 +89,11 @@ function ProductDetailContent() {
         </TabsList>
         <TabsContent className="mt-4 space-y-2" value="overview">
           <p className="text-sm">
-            {t("common.sku")}: {product.sku ?? "—"}
+            {t("products.description")}: {product.description ?? "—"}
           </p>
           <p className="text-sm">
             {t("products.salePrice")}:{" "}
-            {formatMoney(product.sale_price, product.currency as "AFN", locale)}
+            {formatMoney(product.sale_price, product.currency)}
           </p>
           <p className="text-sm">
             {t("products.tracking")}: {product.tracking_mode}
@@ -103,9 +105,6 @@ function ProductDetailContent() {
             <p className="text-sm">
               {t("products.modelNumber")}: {product.model_number}
             </p>
-          ) : null}
-          {product.description ? (
-            <p className="text-sm">{product.description}</p>
           ) : null}
           <p className="text-sm">
             {t("common.qty")}: {product.on_hand_qty}

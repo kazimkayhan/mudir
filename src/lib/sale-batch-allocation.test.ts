@@ -1,8 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test as it } from "vitest";
 import { resolveSaleBatchPicks } from "@/lib/sale-batch-allocation";
 
 describe("sale batch allocation", () => {
-  test("auto-picks fifo batches for lot tracking", () => {
+  it("auto-picks fifo batches for lot tracking", () => {
     const picks = resolveSaleBatchPicks(
       [
         {

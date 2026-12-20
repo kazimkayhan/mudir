@@ -1,13 +1,10 @@
-import type { Role } from "@/domain/types";
 import type { TranslationKey } from "@/i18n";
 
 export type AppNavHref =
   | "/dashboard"
   | "/products"
   | "/inventory"
-  | "/pos"
-  | "/orders"
-  | "/invoices"
+  | "/sales"
   | "/purchases"
   | "/customers"
   | "/suppliers"
@@ -18,34 +15,15 @@ export type AppNavHref =
 export const appNav: {
   href: AppNavHref;
   labelKey: TranslationKey;
-  roles?: Role[];
 }[] = [
   { href: "/dashboard", labelKey: "nav.dashboard" },
   { href: "/products", labelKey: "nav.products" },
   { href: "/inventory", labelKey: "nav.inventory" },
-  { href: "/pos", labelKey: "nav.pos" },
-  { href: "/invoices", labelKey: "nav.invoices" },
-  { href: "/orders", labelKey: "nav.orders" },
-  {
-    href: "/purchases",
-    labelKey: "nav.purchases",
-    roles: ["owner", "admin", "manager"],
-  },
-  {
-    href: "/suppliers",
-    labelKey: "nav.suppliers",
-    roles: ["owner", "admin", "manager"],
-  },
+  { href: "/sales", labelKey: "nav.sales" },
+  { href: "/purchases", labelKey: "nav.purchases" },
+  { href: "/suppliers", labelKey: "nav.suppliers" },
   { href: "/customers", labelKey: "nav.customers" },
-  { href: "/finance", labelKey: "nav.finance", roles: ["owner"] },
-  {
-    href: "/reports",
-    labelKey: "nav.reports",
-    roles: ["owner", "admin", "manager"],
-  },
-  { href: "/settings", labelKey: "nav.settings", roles: ["owner"] },
+  { href: "/finance", labelKey: "nav.finance" },
+  { href: "/reports", labelKey: "nav.reports" },
+  { href: "/settings", labelKey: "nav.settings" },
 ];
-
-export function navItemsForRole(role: Role) {
-  return appNav.filter((item) => !item.roles || item.roles.includes(role));
-}

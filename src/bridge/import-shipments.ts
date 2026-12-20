@@ -45,6 +45,20 @@ export async function listImportShipments(): Promise<ImportShipmentRow[]> {
   return z.array(shipmentRowSchema).parse(raw);
 }
 
+export async function getImportShipment(
+  id: string
+): Promise<ImportShipmentRow | null> {
+  if (!isTauri()) {
+    return null;
+  }
+  const db = await loadAppDatabase();
+  const raw = await db.select<unknown>(`${SHIPMENT_SELECT} WHERE s.id = $1`, [
+    id,
+  ]);
+  const rows = z.array(shipmentRowSchema).parse(raw);
+  return rows[0] ?? null;
+}
+
 export async function insertImportShipment(input: {
   customsDeclarationNo?: string;
   foreignInvoiceRef?: string;
@@ -62,7 +76,7 @@ export async function insertImportShipment(input: {
     await db.execute(
       `INSERT INTO import_shipments (id, reference, supplier_id, foreign_invoice_ref, origin_country, customs_declaration_no,
         status, freight_cost, insurance_cost, customs_duty, clearance_fees, other_costs, currency_code, exchange_rate, notes, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'in_transit', 0, 0, 0, 0, 0, 'USD', 1, NULL, $7, $7)`,
+       VALUES ($1, $2, $3, $4, $5, $6, 'in_transit', 0, 0, 0, 0, 0, 'AFN', 1, NULL, $7, $7)`,
       [
         id,
         input.reference.trim(),
@@ -112,7 +126,8 @@ export async function updateImportShipmentCosts(
   await db.execute(
     `UPDATE import_shipments SET freight_cost = COALESCE($1, freight_cost), insurance_cost = COALESCE($2, insurance_cost),
       customs_duty = COALESCE($3, customs_duty), clearance_fees = COALESCE($4, clearance_fees),
-      other_costs = COALESCE($5, other_costs), status = COALESCE($6, status), updated_at = $7 WHERE id = $8`,
+      other_costs = COALESCE($5, other_costs), status = COALESCE($6, status),
+      updated_at = $7 WHERE id = $8`,
     [
       costs.freightCost ?? null,
       costs.insuranceCost ?? null,

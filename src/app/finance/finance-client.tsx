@@ -3,14 +3,19 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import type { ExpenseRow } from "@/bridge/expenses";
 import {
   deleteExpense,
-  type ExpenseRow,
   insertExpense,
   listExpenses,
   updateExpense,
 } from "@/bridge/expenses";
 import { PageTitle } from "@/components/app-icons";
+import {
+  CurrencyToggle,
+  formatUsdRate,
+  UsdRateField,
+} from "@/components/currency-fields";
 import { DataTable } from "@/components/data-table";
 import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -34,45 +39,53 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { TranslationKey } from "@/i18n";
+import type { CurrencyCode } from "@/domain/money/currency";
+import { parseCurrency } from "@/domain/money/currency";
 import { useI18n } from "@/i18n/hooks";
 import { toastSuccess, toastTranslatedError } from "@/lib/app-toast";
+import {
+  expenseCategoryLabel as categoryLabel,
+  EXPENSE_CATEGORY_PRESETS as PRESETS,
+} from "@/lib/expense-category";
 import { formatDate, formatMoney } from "@/lib/format";
+import { confirmAction } from "@/lib/native-dialog";
 import { translateError } from "@/lib/translate-error";
 
-const PRESETS = ["rent", "utilities", "transport", "salary", "other"] as const;
-
-const CATEGORY_KEYS: Record<(typeof PRESETS)[number], TranslationKey> = {
-  other: "finance.category.other",
-  rent: "finance.category.rent",
-  salary: "finance.category.salary",
-  transport: "finance.category.transport",
-  utilities: "finance.category.utilities",
-};
-
-function categoryLabel(
-  t: (key: TranslationKey) => string,
-  category: string
-): string {
-  if (category in CATEGORY_KEYS) {
-    return t(CATEGORY_KEYS[category as (typeof PRESETS)[number]]);
-  }
-  return category;
+interface ExpenseDraft {
+  amount: number;
+  category: string;
+  currency: CurrencyCode;
+  id: string;
+  note: string | null;
+  usdRate: number | null;
 }
 
+const toDraft = (row: ExpenseRow): ExpenseDraft => {
+  const currency = parseCurrency(row.currency_code);
+  return {
+    amount: row.amount,
+    category: row.category,
+    currency,
+    id: row.id,
+    note: row.note,
+    usdRate: currency === "USD" ? row.exchange_rate : null,
+  };
+};
+
 export function FinanceClient() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const catId = useId();
   const amtId = useId();
   const noteId = useId();
   const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
   const [category, setCategory] = useState("other");
   const [amount, setAmount] = useState(0);
-  const [currency, setCurrency] = useState<"AFN" | "USD">("AFN");
   const [expNote, setExpNote] = useState("");
+  const [expCurrency, setExpCurrency] = useState<CurrencyCode>("AFN");
+  const [expRate, setExpRate] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [editRow, setEditRow] = useState<ExpenseRow | null>(null);
+  const [editRow, setEditRow] = useState<ExpenseDraft | null>(null);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -89,14 +102,27 @@ export function FinanceClient() {
   }, [refresh]);
 
   const addExpense = async () => {
+    if (amount <= 0) {
+      setError(t("validation.amountPositive"));
+      return;
+    }
+    if (!category.trim()) {
+      setError(t("validation.nameRequired"));
+      return;
+    }
+    if (expCurrency === "USD" && expRate === null) {
+      setError(t("validation.exchangeRateRequired"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       await insertExpense({
         amount,
         category: category.trim(),
-        currency_code: currency,
+        currency: expCurrency,
         note: expNote.trim() || undefined,
+        usdRate: expCurrency === "USD" ? expRate : null,
       });
       setExpNote("");
       toastSuccess(t("common.toast.created"));
@@ -119,9 +145,10 @@ export function FinanceClient() {
       await updateExpense({
         amount: editRow.amount,
         category: editRow.category,
-        currency_code: editRow.currency_code as "AFN" | "USD",
+        currency: editRow.currency,
         id: editRow.id,
         note: editRow.note ?? undefined,
+        usdRate: editRow.currency === "USD" ? editRow.usdRate : null,
       });
       setEditRow(null);
       toastSuccess(t("common.toast.updated"));
@@ -141,7 +168,7 @@ export function FinanceClient() {
           <>
             {categoryLabel(t, row.original.category)}
             <div className="text-muted-foreground text-xs">
-              {formatDate(row.original.created_at, locale)}
+              {formatDate(row.original.created_at)}
             </div>
           </>
         ),
@@ -149,19 +176,28 @@ export function FinanceClient() {
       },
       {
         accessorKey: "amount",
-        cell: ({ row }) =>
-          formatMoney(
-            row.original.amount,
-            row.original.currency_code as "AFN" | "USD",
-            locale
-          ),
-        header: t("products.salePrice"),
+        cell: ({ row }) => {
+          const currency = parseCurrency(row.original.currency_code);
+          return (
+            <>
+              {formatMoney(row.original.amount, currency)}
+              {currency === "USD" ? (
+                <div className="text-muted-foreground text-xs">
+                  {t("currency.rateUsed", {
+                    rate: formatUsdRate(row.original.exchange_rate),
+                  })}
+                </div>
+              ) : null}
+            </>
+          );
+        },
+        header: t("common.amount"),
       },
       {
         cell: ({ row }) => (
           <div className="flex gap-2">
             <Button
-              onClick={() => setEditRow(row.original)}
+              onClick={() => setEditRow(toDraft(row.original))}
               size="sm"
               type="button"
               variant="outline"
@@ -170,10 +206,14 @@ export function FinanceClient() {
             </Button>
             <Button
               onClick={() => {
-                deleteExpense(row.original.id)
-                  .then(() => {
+                confirmAction(t("common.deleteConfirm"), t("common.delete"))
+                  .then(async (confirmed) => {
+                    if (!confirmed) {
+                      return;
+                    }
+                    await deleteExpense(row.original.id);
                     toastSuccess(t("common.toast.deleted"));
-                    return refresh();
+                    await refresh();
                   })
                   .catch((e: unknown) => toastTranslatedError(t, e));
               }}
@@ -190,14 +230,14 @@ export function FinanceClient() {
         id: "actions",
       },
     ],
-    [locale, refresh, t]
+    [refresh, t]
   );
 
   return (
     <main className="mx-auto max-w-3xl px-6 pb-6">
       <PageHeader>
         <PageTitle href="/finance">{t("finance.title")}</PageTitle>
-        <p className="mt-1 text-muted-foreground text-sm">
+        <p className="text-muted-foreground mt-1 text-sm">
           {t("finance.addExpense")}
         </p>
       </PageHeader>
@@ -223,37 +263,37 @@ export function FinanceClient() {
                 <SelectContent>
                   {PRESETS.map((p) => (
                     <SelectItem key={p} value={p}>
-                      {t(CATEGORY_KEYS[p])}
+                      {categoryLabel(t, p)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </Field>
-            <div className="flex gap-4">
-              <Field className="min-w-0 flex-1">
-                <Label htmlFor={amtId}>{t("products.salePrice")}</Label>
-                <NumberInput
-                  id={amtId}
-                  onValueChange={setAmount}
-                  value={amount}
-                />
-              </Field>
-              <Field className="w-28">
-                <Label>{t("common.currency.afn")}</Label>
-                <Select
-                  onValueChange={(v) => setCurrency(v as "AFN" | "USD")}
-                  value={currency}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="AFN">AFN</SelectItem>
-                    <SelectItem value="USD">USD</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </div>
+            <Field>
+              <span className="text-sm font-medium">
+                {t("finance.expenseCurrency")}
+              </span>
+              <CurrencyToggle
+                label={t("finance.expenseCurrency")}
+                onValueChange={setExpCurrency}
+                value={expCurrency}
+              />
+            </Field>
+            {expCurrency === "USD" ? (
+              <UsdRateField onValueChange={setExpRate} value={expRate} />
+            ) : null}
+            <Field>
+              <Label htmlFor={amtId}>
+                {t("common.amountIn", {
+                  currency: t(`currency.${expCurrency}`),
+                })}
+              </Label>
+              <NumberInput
+                id={amtId}
+                onValueChange={setAmount}
+                value={amount}
+              />
+            </Field>
             <Field>
               <Label htmlFor={noteId}>{t("common.note")}</Label>
               <Input
@@ -264,14 +304,14 @@ export function FinanceClient() {
             </Field>
             <Button
               data-icon="inline-start"
-              disabled={busy}
+              disabled={busy || amount <= 0}
               onClick={() => {
                 addExpense().catch(() => undefined);
               }}
               type="button"
             >
               <Plus aria-hidden />
-              {t("common.add")}
+              {busy ? t("common.loading") : t("common.add")}
             </Button>
           </FieldGroup>
         </CardContent>
@@ -300,8 +340,11 @@ export function FinanceClient() {
           {editRow ? (
             <FieldGroup>
               <Field>
-                <Label>{t("finance.title")}</Label>
+                <Label htmlFor="finance-finance-title">
+                  {t("finance.title")}
+                </Label>
                 <Input
+                  id="finance-finance-title"
                   onChange={(ev) =>
                     setEditRow({ ...editRow, category: ev.target.value })
                   }
@@ -309,9 +352,36 @@ export function FinanceClient() {
                 />
               </Field>
               <Field>
-                <Label>{t("products.salePrice")}</Label>
+                <span className="text-sm font-medium">
+                  {t("finance.expenseCurrency")}
+                </span>
+                <CurrencyToggle
+                  label={t("finance.expenseCurrency")}
+                  onValueChange={(currency) =>
+                    setEditRow({ ...editRow, currency })
+                  }
+                  value={editRow.currency}
+                />
+              </Field>
+              {editRow.currency === "USD" ? (
+                <UsdRateField
+                  onValueChange={(usdRate) =>
+                    setEditRow({ ...editRow, usdRate })
+                  }
+                  value={editRow.usdRate}
+                />
+              ) : null}
+              <Field>
+                <Label htmlFor="finance-expense-amount">
+                  {t("common.amountIn", {
+                    currency: t(`currency.${editRow.currency}`),
+                  })}
+                </Label>
                 <NumberInput
-                  onValueChange={(amount) => setEditRow({ ...editRow, amount })}
+                  id="finance-expense-amount"
+                  onValueChange={(nextAmount) =>
+                    setEditRow({ ...editRow, amount: nextAmount })
+                  }
                   value={editRow.amount}
                 />
               </Field>

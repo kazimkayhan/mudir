@@ -3,10 +3,8 @@
 import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import {
-  getOnboardingProgress,
-  type OnboardingProgress,
-} from "@/bridge/onboarding-progress";
+import type { OnboardingProgress } from "@/bridge/onboarding-progress";
+import { getOnboardingProgress } from "@/bridge/onboarding-progress";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useI18n } from "@/i18n/hooks";
@@ -23,8 +21,6 @@ interface ChecklistItem {
   labelKey:
     | "onboarding.checklist.product"
     | "onboarding.checklist.customer"
-    | "onboarding.checklist.invoice"
-    | "onboarding.checklist.payment"
     | "onboarding.checklist.pos"
     | "onboarding.checklist.backup";
 }
@@ -43,20 +39,8 @@ const ITEMS: ChecklistItem[] = [
     labelKey: "onboarding.checklist.customer",
   },
   {
-    complete: (p) => p.invoiceCount > 0,
-    href: "/invoices/new",
-    id: "invoice",
-    labelKey: "onboarding.checklist.invoice",
-  },
-  {
-    complete: (p) => p.paymentCount > 0,
-    href: "/invoices",
-    id: "payment",
-    labelKey: "onboarding.checklist.payment",
-  },
-  {
     complete: (p) => p.saleCount > 0,
-    href: "/pos",
+    href: "/sales?tab=checkout",
     id: "pos",
     labelKey: "onboarding.checklist.pos",
   },
@@ -95,14 +79,15 @@ export function GettingStartedChecklist() {
   }
 
   return (
-    <Card className="mt-6" data-tour="getting-started-checklist">
+    <Card className="mt-6">
       <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-base">
           {t("onboarding.checklist.title")}
         </CardTitle>
         <div className="flex items-center gap-1">
           <Button
-            aria-label={collapsed ? t("common.view") : t("common.close")}
+            aria-expanded={!collapsed}
+            aria-label={t("onboarding.checklist.title")}
             onClick={() => setCollapsed((value) => !value)}
             size="icon-sm"
             type="button"
@@ -150,7 +135,7 @@ export function GettingStartedChecklist() {
                     <span
                       className={
                         done
-                          ? "flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                          ? "bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full"
                           : "size-5 rounded-full border"
                       }
                     >

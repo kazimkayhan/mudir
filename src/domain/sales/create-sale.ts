@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { currencySchema, lineAmount, sumMoney } from "@/domain/money/currency";
 import {
   cloneMutableSaleStore,
   restoreMutableSaleStore,
@@ -12,6 +13,7 @@ import type {
   SaleRecord,
   StockMovementRecord,
 } from "@/domain/types";
+import { encodeLocalizedError } from "@/lib/localized-error";
 
 export const saleItemSchema = z.object({
   batchPicks: z
@@ -22,6 +24,8 @@ export const saleItemSchema = z.object({
       })
     )
     .optional(),
+  /** Currency of unitPrice; defaults to the product's own currency. */
+  priceCurrency: currencySchema.optional(),
   productId: z.string().min(1),
   quantity: z.number().int().positive(),
   unitPrice: z.number().nonnegative(),
@@ -56,32 +60,34 @@ export function createSaleAtomic(
     return { error: parsed.error.message, ok: false };
   }
   const input = parsed.data;
-  const cashierId = input.cashierId;
+  const { cashierId } = input;
   if (!cashierId) {
     return { error: "validation.cashierRequired", ok: false };
   }
 
-  const subtotal = input.items.reduce(
-    (sum, line) => sum + line.quantity * line.unitPrice,
-    0
+  // Exact cent arithmetic, so float noise (3 × 0.1) never becomes a phantom balance.
+  const subtotal = sumMoney(
+    input.items.map((line) => lineAmount(line.quantity, line.unitPrice))
   );
-  const total = Math.max(0, subtotal - input.discountAmount + input.taxAmount);
-  if (input.paidAmount < total) {
-    return { error: "paidAmount is less than total", ok: false };
-  }
+  const total = Math.max(
+    0,
+    sumMoney([subtotal, -input.discountAmount, input.taxAmount])
+  );
+  const isPartial = input.paidAmount < total;
 
   const backup = cloneMutableSaleStore(store);
 
   const saleId = newId("sale");
   const createdAt = nowIso();
+  const appliedToSale = isPartial ? input.paidAmount : total;
   const sale: SaleRecord = {
     cashierId,
-    changeAmount: input.paidAmount - total,
+    changeAmount: isPartial ? 0 : sumMoney([input.paidAmount, -total]),
     createdAt,
     customerId: input.customerId,
     discountAmount: input.discountAmount,
     id: saleId,
-    paidAmount: input.paidAmount,
+    paidAmount: appliedToSale,
     subtotal,
     taxAmount: input.taxAmount,
     totalAmount: total,
@@ -93,12 +99,16 @@ export function createSaleAtomic(
     const product = store.products.get(line.productId);
     if (!product) {
       restoreMutableSaleStore(store, backup);
-      return { error: `unknown product: ${line.productId}`, ok: false };
+      return { error: "validation.productNotFound", ok: false };
     }
     if (product.onHandQty < line.quantity) {
       restoreMutableSaleStore(store, backup);
       return {
-        error: `insufficient stock for ${line.productId}: need ${line.quantity}, have ${product.onHandQty}`,
+        error: encodeLocalizedError("validation.insufficientStockDetail", {
+          have: product.onHandQty,
+          need: line.quantity,
+          product: product.name,
+        }),
         ok: false,
       };
     }
@@ -121,7 +131,7 @@ export function createSaleAtomic(
   }
 
   const payment: PaymentRecord = {
-    amount: input.paidAmount,
+    amount: appliedToSale,
     createdAt,
     id: newId("pay"),
     saleId,

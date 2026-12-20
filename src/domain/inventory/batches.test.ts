@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type InventoryBatch, pickBatchFefo } from "@/domain/inventory/batches";
+import type { InventoryBatch } from "@/domain/inventory/batches";
+import { pickBatchFefo } from "@/domain/inventory/batches";
 
 describe("batch picking", () => {
   const batches: InventoryBatch[] = [

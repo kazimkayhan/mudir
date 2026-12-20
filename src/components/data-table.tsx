@@ -1,15 +1,17 @@
 "use client";
 
+import type {
+  ColumnDef,
+  Header,
+  PaginationState,
+  SortingState,
+} from "@tanstack/react-table";
 import {
-  type ColumnDef,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
-  type Header,
-  type PaginationState,
-  type SortingState,
   useReactTable,
 } from "@tanstack/react-table";
 import { useId, useState } from "react";
@@ -133,7 +135,7 @@ export function DataTable<T>({
   return (
     <div className={cn("flex flex-col", className)}>
       {searchEnabled || toolbarEnabled ? (
-        <div className="flex flex-col gap-3 border-border border-b px-4 py-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="border-border flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:flex-wrap sm:items-end">
           {searchEnabled ? (
             <Field className="min-w-[12rem] flex-1">
               <Label htmlFor={searchId}>{t("common.search")}</Label>
@@ -170,7 +172,7 @@ export function DataTable<T>({
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
                 <TableCell
-                  className="py-8 text-center text-muted-foreground"
+                  className="text-muted-foreground py-8 text-center"
                   colSpan={columns.length}
                 >
                   {resolvedEmptyMessage}
@@ -195,21 +197,29 @@ export function DataTable<T>({
       </div>
 
       {paginationEnabled ? (
-        <div className="flex flex-col gap-3 border-border border-t px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="border-border flex flex-col gap-3 border-t px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <span className="text-muted-foreground">
             {t("common.table.rows", {
               count: filteredRowCount,
             })}
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <Label className="sr-only">{t("common.table.pageSize")}</Label>
+            <Label
+              className="sr-only"
+              htmlFor="data-table-common-table-pageSize"
+            >
+              {t("common.table.pageSize")}
+            </Label>
             <Select
               onValueChange={(value) => {
                 table.setPageSize(Number(value));
               }}
               value={String(table.getState().pagination.pageSize)}
             >
-              <SelectTrigger className="h-8 w-[5.5rem]">
+              <SelectTrigger
+                className="h-8 w-[5.5rem]"
+                id="data-table-common-table-pageSize"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -231,7 +241,7 @@ export function DataTable<T>({
             >
               {t("common.table.previous")}
             </Button>
-            <span className="min-w-[6rem] text-center text-muted-foreground">
+            <span className="text-muted-foreground min-w-[6rem] text-center">
               {t("common.table.page", {
                 page: table.getState().pagination.pageIndex + 1,
                 pages: Math.max(table.getPageCount(), 1),

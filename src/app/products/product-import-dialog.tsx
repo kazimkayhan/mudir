@@ -3,7 +3,6 @@
 import { Upload } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { importProductsBatch } from "@/bridge/products";
-import { getBusinessSettings } from "@/bridge/settings";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,10 +21,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { CurrencyCode } from "@/domain/money/currency";
+import { parseCurrency } from "@/domain/money/currency";
+import type { StockReportImportRow } from "@/domain/products/stock-report-import";
 import {
   parsePowerLightStockReportText,
   parseStockReportCsv,
-  type StockReportImportRow,
   stockReportRowToProductInput,
 } from "@/domain/products/stock-report-import";
 import { useTranslations } from "@/i18n/hooks";
@@ -52,25 +53,14 @@ export function ProductImportDialog({
 }: ProductImportDialogProps) {
   const t = useTranslations();
   const fileInputId = useId();
-  const [currency, setCurrency] = useState<"AFN" | "USD">("USD");
   const [salePriceMode, setSalePriceMode] = useState<"same_as_cost" | "zero">(
     "same_as_cost"
   );
+  const [currency, setCurrency] = useState<CurrencyCode>("AFN");
   const [preview, setPreview] = useState<ParsedPreview | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    getBusinessSettings()
-      .then((settings) => {
-        setCurrency(settings.baseCurrency);
-      })
-      .catch(() => undefined);
-  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -182,7 +172,7 @@ export function ProductImportDialog({
             <Label htmlFor={fileInputId}>{t("products.import.file")}</Label>
             <input
               accept=".pdf,.csv,.txt"
-              className="block w-full text-sm file:me-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm"
+              className="file:border-input file:bg-background block w-full text-sm file:me-3 file:rounded-md file:border file:px-3 file:py-1.5 file:text-sm"
               id={fileInputId}
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null;
@@ -192,51 +182,53 @@ export function ProductImportDialog({
             />
           </Field>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
-              <Label>{t("common.currency.afn")} / USD</Label>
-              <Select
-                onValueChange={(value) => {
-                  setCurrency(value === "USD" ? "USD" : "AFN");
-                }}
-                value={currency}
+          <Field>
+            <Label htmlFor="product-import-dialog-currency">
+              {t("products.import.currency")}
+            </Label>
+            <Select
+              onValueChange={(value) => setCurrency(parseCurrency(value))}
+              value={currency}
+            >
+              <SelectTrigger
+                className="w-full"
+                id="product-import-dialog-currency"
               >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="AFN">
-                    {t("common.currency.afn")}
-                  </SelectItem>
-                  <SelectItem value="USD">
-                    {t("common.currency.usd")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="AFN">{t("currency.AFN")}</SelectItem>
+                <SelectItem value="USD">{t("currency.USD")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
 
-            <Field>
-              <Label>{t("products.import.salePriceMode")}</Label>
-              <Select
-                onValueChange={(value) => {
-                  setSalePriceMode(value === "zero" ? "zero" : "same_as_cost");
-                }}
-                value={salePriceMode}
+          <Field>
+            <Label htmlFor="product-import-dialog-products-import-salePriceMode">
+              {t("products.import.salePriceMode")}
+            </Label>
+            <Select
+              onValueChange={(value) => {
+                setSalePriceMode(value === "zero" ? "zero" : "same_as_cost");
+              }}
+              value={salePriceMode}
+            >
+              <SelectTrigger
+                className="w-full"
+                id="product-import-dialog-products-import-salePriceMode"
               >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="same_as_cost">
-                    {t("products.import.salePriceSameAsCost")}
-                  </SelectItem>
-                  <SelectItem value="zero">
-                    {t("products.import.salePriceZero")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="same_as_cost">
+                  {t("products.import.salePriceSameAsCost")}
+                </SelectItem>
+                <SelectItem value="zero">
+                  {t("products.import.salePriceZero")}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
 
           {isParsing ? (
             <p className="text-muted-foreground text-sm">

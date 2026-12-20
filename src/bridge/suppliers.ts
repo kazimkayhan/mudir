@@ -1,10 +1,8 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { z } from "zod";
 import { requireOperatorId } from "@/bridge/users";
-import {
-  type SupplierWriteInput,
-  supplierWriteSchema,
-} from "@/domain/finance/schemas";
+import type { SupplierWriteInput } from "@/domain/finance/schemas";
+import { supplierWriteSchema } from "@/domain/finance/schemas";
 import { loadAppDatabase } from "@/lib/app-db";
 import { appendAuditLog } from "@/lib/audit-log";
 import { runInTransaction } from "@/lib/run-in-transaction";
@@ -32,7 +30,7 @@ function normalizeSupplierInput(input: SupplierWriteInput) {
     address: input.address?.trim() || null,
     bank_details: input.bankDetails?.trim() || null,
     country: input.country?.trim() || null,
-    currency: input.currency ?? "USD",
+    currency: input.currency ?? null,
     email: input.email?.trim() || null,
     lead_time_days: input.leadTimeDays ?? null,
     name: input.name.trim(),
@@ -70,7 +68,7 @@ export async function insertSupplier(raw: unknown): Promise<{ id: string }> {
         values.name,
         values.phone,
         values.country,
-        values.currency,
+        values.currency ?? "AFN",
         values.email,
         values.address,
         values.lead_time_days,
@@ -104,7 +102,7 @@ export async function updateSupplier(
         name = $1,
         phone = $2,
         country = $3,
-        currency = $4,
+        currency = COALESCE($4, currency),
         email = $5,
         address = $6,
         lead_time_days = $7,

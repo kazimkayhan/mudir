@@ -1,19 +1,17 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test as it } from "vitest";
 import {
-  getCompletedTours,
-  isTourCompleted,
-  markTourCompleted,
-  resetAllTours,
+  dismissChecklist,
+  isChecklistDismissed,
+  resetChecklistDismissed,
 } from "@/lib/onboarding-storage";
 
 describe("onboarding storage", () => {
-  test("tracks completed tours", () => {
+  it("tracks checklist dismissal", () => {
     localStorage.clear();
-    resetAllTours();
-    expect(getCompletedTours()).toEqual([]);
-    expect(isTourCompleted("dashboard")).toBe(false);
-    markTourCompleted("dashboard");
-    expect(getCompletedTours()).toEqual(["dashboard"]);
-    expect(isTourCompleted("dashboard")).toBe(true);
+    expect(isChecklistDismissed()).toBe(false);
+    dismissChecklist();
+    expect(isChecklistDismissed()).toBe(true);
+    resetChecklistDismissed();
+    expect(isChecklistDismissed()).toBe(false);
   });
 });

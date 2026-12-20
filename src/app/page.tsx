@@ -13,7 +13,7 @@ export default function HomePage() {
   }, [router]);
 
   return (
-    <p className="p-6 text-muted-foreground text-sm">
+    <p className="text-muted-foreground p-6 text-sm">
       {t("dashboard.redirecting")}
     </p>
   );

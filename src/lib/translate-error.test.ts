@@ -1,18 +1,30 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test as it } from "vitest";
 import { translate } from "@/i18n";
 import { translateError } from "@/lib/translate-error";
 
 describe("translateError", () => {
-  test("maps validation keys", () => {
-    const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
-    expect(translateError(t, "validation.nameRequired")).toBe(
-      "Name is required"
+  it("maps validation keys", () => {
+    expect(translateError(translate, "validation.nameRequired")).toBe(
+      "نام الزامی است"
     );
-    expect(translateError(t, "common.db.tauriOnly")).toContain("desktop app");
+    expect(translateError(translate, "common.db.tauriOnly")).toContain(
+      "کمپیوتر"
+    );
   });
 
-  test("returns raw message when not a key", () => {
-    const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
-    expect(translateError(t, "Something broke")).toBe("Something broke");
+  it("returns raw message when not a key", () => {
+    expect(translateError(translate, "Something broke")).toBe(
+      "Something broke"
+    );
+  });
+
+  it("translates parameterized localized errors", () => {
+    const message = JSON.stringify({
+      key: "validation.insufficientStockDetail",
+      params: { have: 2, need: 5, product: "Widget" },
+    });
+    expect(translateError(translate, message)).toBe(
+      "موجودی کافی برای «Widget» نیست: نیاز 5، موجود 2"
+    );
   });
 });

@@ -18,24 +18,13 @@ export const businessSettings = sqliteTable("business_settings", {
   email: text("email"),
   id: text("id").primaryKey(),
   importLicenseNumber: text("import_license_number"),
-  invoiceFooterEn: text("invoice_footer_en"),
-  invoiceFooterFa: text("invoice_footer_fa"),
-  invoicePrefix: text("invoice_prefix").default("INV-"),
   legalName: text("legal_name"),
   logoPath: text("logo_path"),
-  nextInvoiceNumber: integer("next_invoice_number").notNull().default(1),
-  nextProformaNumber: integer("next_proforma_number").notNull().default(1),
   onboardingCompleted: integer("onboarding_completed").notNull().default(0),
-  paymentReceiptPrefix: text("payment_receipt_prefix").default("RCP-"),
-  pdfAccentColor: text("pdf_accent_color").default("#0891b2"),
   phone: text("phone"),
-  proformaPrefix: text("proforma_prefix").default("PRO-"),
   province: text("province"),
   signaturePath: text("signature_path"),
   stampPath: text("stamp_path"),
-  stockDeductOnInvoice: text("stock_deduct_on_invoice")
-    .notNull()
-    .default("issue"),
   storeName: text("store_name").notNull().default(""),
   streetAddress: text("street_address"),
   tradeName: text("trade_name"),
@@ -62,6 +51,7 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   passwordHash: text("password_hash"),
   pinHash: text("pin_hash").notNull(),
+  recoveryCodeHash: text("recovery_code_hash"),
   role: text("role").notNull(),
 });
 
@@ -80,7 +70,6 @@ export const products = sqliteTable("products", {
   hsCode: text("hs_code"),
   id: text("id").primaryKey(),
   isActive: integer("is_active").notNull().default(1),
-  lowStockThreshold: integer("low_stock_threshold").notNull().default(0),
   manufacturerId: text("manufacturer_id"),
   minSaleQty: integer("min_sale_qty").notNull().default(1),
   modelNumber: text("model_number"),
@@ -177,6 +166,7 @@ export const saleItemBatches = sqliteTable("sale_item_batches", {
 });
 
 export const sales = sqliteTable("sales", {
+  balanceDue: real("balance_due").notNull().default(0),
   cashierId: text("cashier_id").notNull(),
   changeAmount: real("change_amount").notNull(),
   channel: text("channel").notNull().default("in_store"),
@@ -189,24 +179,31 @@ export const sales = sqliteTable("sales", {
   operatorId: text("operator_id"),
   orderId: text("order_id"),
   paidAmount: real("paid_amount").notNull(),
+  paymentStatus: text("payment_status").notNull().default("paid"),
   returnedAt: text("returned_at"),
   subtotal: real("subtotal").notNull(),
   taxAmount: real("tax_amount").notNull(),
   totalAmount: real("total_amount").notNull(),
+  usdRate: real("usd_rate"),
 });
 
 export const saleItems = sqliteTable("sale_items", {
   id: text("id").primaryKey(),
+  originalUnitPrice: real("original_unit_price"),
+  priceCurrency: text("price_currency").notNull().default("AFN"),
   productId: text("product_id").notNull(),
   quantity: integer("quantity").notNull(),
   saleId: text("sale_id").notNull(),
+  unitCost: real("unit_cost"),
   unitPrice: real("unit_price").notNull(),
 });
 
 export const payments = sqliteTable("payments", {
   amount: real("amount").notNull(),
+  appliedAmount: real("applied_amount"),
   createdAt: text("created_at").notNull(),
   currencyCode: text("currency_code").notNull().default("AFN"),
+  exchangeRate: real("exchange_rate").notNull().default(1),
   id: text("id").primaryKey(),
   method: text("method").notNull().default("cash"),
   saleId: text("sale_id").notNull(),
@@ -236,11 +233,14 @@ export const onlineOrders = sqliteTable("online_orders", {
   subtotal: real("subtotal").notNull().default(0),
   totalAmount: real("total_amount").notNull().default(0),
   updatedAt: text("updated_at").notNull(),
+  usdRate: real("usd_rate"),
 });
 
 export const onlineOrderItems = sqliteTable("online_order_items", {
   id: text("id").primaryKey(),
   orderId: text("order_id").notNull(),
+  originalUnitPrice: real("original_unit_price"),
+  priceCurrency: text("price_currency").notNull().default("AFN"),
   productId: text("product_id").notNull(),
   quantity: integer("quantity").notNull(),
   unitPrice: real("unit_price").notNull(),
@@ -251,7 +251,7 @@ export const suppliers = sqliteTable("suppliers", {
   bankDetails: text("bank_details"),
   country: text("country"),
   createdAt: text("created_at").notNull(),
-  currency: text("currency").default("USD"),
+  currency: text("currency").default("AFN"),
   email: text("email"),
   id: text("id").primaryKey(),
   leadTimeDays: integer("lead_time_days"),
@@ -276,6 +276,7 @@ export const purchases = sqliteTable("purchases", {
   supplierId: text("supplier_id"),
   supplierInvoiceRef: text("supplier_invoice_ref"),
   totalCost: real("total_cost").notNull(),
+  usdRate: real("usd_rate"),
 });
 
 export const purchaseLines = sqliteTable("purchase_lines", {
@@ -288,8 +289,9 @@ export const purchaseLines = sqliteTable("purchase_lines", {
 
 export const purchasePayments = sqliteTable("purchase_payments", {
   amount: real("amount").notNull(),
+  appliedAmount: real("applied_amount"),
   createdAt: text("created_at").notNull(),
-  currencyCode: text("currency_code").notNull().default("USD"),
+  currencyCode: text("currency_code").notNull().default("AFN"),
   exchangeRate: real("exchange_rate").notNull().default(1),
   id: text("id").primaryKey(),
   method: text("method").notNull().default("bank_transfer"),
@@ -321,64 +323,11 @@ export const auditLogs = sqliteTable("audit_logs", {
   payload: text("payload"),
 });
 
-export const invoices = sqliteTable("invoices", {
-  amountPaid: real("amount_paid").notNull().default(0),
-  balanceDue: real("balance_due").notNull().default(0),
-  createdAt: text("created_at").notNull(),
-  currencyCode: text("currency_code").notNull().default("AFN"),
-  customerId: text("customer_id").notNull(),
-  discountAmount: real("discount_amount").notNull().default(0),
-  documentType: text("document_type").notNull().default("invoice"),
-  dueDate: text("due_date"),
-  exchangeRate: real("exchange_rate").notNull().default(1),
-  id: text("id").primaryKey(),
-  invoiceNumber: text("invoice_number").notNull(),
-  issueDate: text("issue_date"),
-  notes: text("notes"),
-  operatorId: text("operator_id"),
-  saleId: text("sale_id"),
-  status: text("status").notNull().default("draft"),
-  subtotal: real("subtotal").notNull().default(0),
-  taxAmount: real("tax_amount").notNull().default(0),
-  termsText: text("terms_text"),
-  totalAmount: real("total_amount").notNull().default(0),
-  updatedAt: text("updated_at").notNull(),
-});
-
-export const invoiceItems = sqliteTable("invoice_items", {
-  id: text("id").primaryKey(),
-  invoiceId: text("invoice_id").notNull(),
-  productId: text("product_id").notNull(),
-  quantity: integer("quantity").notNull(),
-  unitPrice: real("unit_price").notNull(),
-});
-
-export const invoicePayments = sqliteTable("invoice_payments", {
-  amount: real("amount").notNull(),
-  createdAt: text("created_at").notNull(),
-  currencyCode: text("currency_code").notNull().default("AFN"),
-  exchangeRate: real("exchange_rate").notNull().default(1),
-  id: text("id").primaryKey(),
-  invoiceId: text("invoice_id").notNull(),
-  method: text("method").notNull().default("cash"),
-  notes: text("notes"),
-  operatorId: text("operator_id"),
-  paymentDate: text("payment_date").notNull(),
-  reference: text("reference"),
-});
-
-export const invoiceItemBatches = sqliteTable("invoice_item_batches", {
-  batchId: text("batch_id").notNull(),
-  id: text("id").primaryKey(),
-  invoiceItemId: text("invoice_item_id").notNull(),
-  quantity: integer("quantity").notNull().default(1),
-});
-
 export const importShipments = sqliteTable("import_shipments", {
   arrivalDate: text("arrival_date"),
   clearanceFees: real("clearance_fees").notNull().default(0),
   createdAt: text("created_at").notNull(),
-  currencyCode: text("currency_code").notNull().default("USD"),
+  currencyCode: text("currency_code").notNull().default("AFN"),
   customsDeclarationNo: text("customs_declaration_no"),
   customsDuty: real("customs_duty").notNull().default(0),
   exchangeRate: real("exchange_rate").notNull().default(1),
@@ -398,7 +347,7 @@ export const importShipments = sqliteTable("import_shipments", {
 export const importShipmentPayments = sqliteTable("import_shipment_payments", {
   amount: real("amount").notNull(),
   createdAt: text("created_at").notNull(),
-  currencyCode: text("currency_code").notNull().default("USD"),
+  currencyCode: text("currency_code").notNull().default("AFN"),
   exchangeRate: real("exchange_rate").notNull().default(1),
   id: text("id").primaryKey(),
   importShipmentId: text("import_shipment_id").notNull(),

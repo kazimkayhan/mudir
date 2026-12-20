@@ -8,15 +8,6 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
-export const createUserSchema = z.object({
-  email: z.string().trim().email("validation.emailInvalid"),
-  name: z.string().trim().min(1, "validation.nameRequired").max(100),
-  password: z.string().min(8, "validation.passwordMinLength"),
-  role: z.enum(["owner", "admin", "manager", "cashier"]),
-});
-
-export type CreateUserInput = z.infer<typeof createUserSchema>;
-
 export const changePasswordSchema = z
   .object({
     confirmPassword: z.string().min(1, "validation.passwordRequired"),
@@ -29,3 +20,17 @@ export const changePasswordSchema = z
   });
 
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+/** Forgotten owner password: the recovery code shown at setup proves who is asking. */
+export const resetOwnerPasswordSchema = z
+  .object({
+    confirmPassword: z.string().min(1, "validation.passwordRequired"),
+    newPassword: z.string().min(8, "validation.passwordMinLength"),
+    recoveryCode: z.string().trim().min(1, "auth.reset.codeRequired"),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, {
+    message: "validation.passwordMismatch",
+    path: ["confirmPassword"],
+  });
+
+export type ResetOwnerPasswordInput = z.infer<typeof resetOwnerPasswordSchema>;

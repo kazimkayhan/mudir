@@ -1,19 +1,14 @@
 [package]
 name = "mudir"
-version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+version = "1.0.0"
+description = "Mudir — offline retail management (POS) for Afghan stores"
+authors = ["Kazim Kayhan"]
 edition = "2021"
 license = "MIT"
 readme = "../README.md"
 repository = "https://github.com/kazimkayhan/mudir"
-keywords = ["tauri", "nextjs", "mudir"]
+keywords = ["pos", "retail", "tauri", "mudir"]
 categories = ["gui"]
-
-[features]
-default = ["dev-license"]
-# Disable for customer releases: `pnpm tauri build -- --no-default-features`
-dev-license = []
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -25,25 +20,25 @@ name = "tauri_nextjs_template_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-tauri = { version = "2.11", features = ["protocol-asset"] }
-tauri-plugin-opener = "2.5"
-tauri-plugin-dialog = "2.7"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tauri-plugin-sql = { version = "2.4.0", features = ["sqlite"] }
-rusqlite = { version = "0.32", features = ["backup"] }
-base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-ed25519-dalek = { version = "2", features = ["rand_core"] }
-rand = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
-sha2 = "0.10"
-tokio = { version = "1", features = ["rt-multi-thread"] }
-urlencoding = "2"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+tauri = { version = "2.13", features = ["protocol-asset"] }
+tauri-plugin-opener = "2.7"
+tauri-plugin-dialog = "2.9"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tauri-plugin-sql = { version = "2.7", features = ["sqlite"] }
+# Capped by sqlx (via tauri-plugin-sql): both must link the same libsqlite3-sys (<0.41).
+rusqlite = { version = "0.43", features = ["backup"] }
+base64 = "0.23"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["form", "json", "multipart", "query", "rustls"] }
+sha2 = "0.11"
+tokio = { version = "1.54", features = ["rt-multi-thread"] }
+urlencoding = "2.1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -74,7 +69,8 @@ cast_sign_loss = "deny"
 inefficient_to_string = "deny"
 large_enum_variant = "warn"
 large_stack_arrays = "warn"
-needless_pass_by_value = "warn"
+# Tauri commands receive owned arguments by design.
+needless_pass_by_value = "allow"
 
 # Style (warn)
 missing_errors_doc = "warn"

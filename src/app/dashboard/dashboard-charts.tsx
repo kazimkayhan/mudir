@@ -1,97 +1,47 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useId, useState } from "react";
+import type { ExpenseCategoryPoint, SalesDayPoint } from "@/bridge/reports";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
-  type ExpenseCategoryPoint,
   fetchExpenseTotalsByCategory,
   fetchSalesDailySeries,
-  type SalesDayPoint,
 } from "@/bridge/reports";
+import {
+  DailySalesChart,
+  MeterList,
+  percentOf,
+} from "@/components/report-charts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  type ChartConfig,
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@/components/ui/chart";
 import { useI18n } from "@/i18n/hooks";
+import { expenseCategoryLabel } from "@/lib/expense-category";
+import { formatMoneyWhole, formatNumber } from "@/lib/format";
 import { isMudirDesktop } from "@/lib/runtime";
 import { translateError } from "@/lib/translate-error";
 
+/** Both dashboard charts cover the same window; their titles say so. */
+const DASHBOARD_DAYS = 30;
 const CHART_HEIGHT = 220;
-
-const PIE_COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "var(--chart-1)",
-];
 
 export function DashboardCharts() {
   const { t } = useI18n();
   const salesTitleId = useId();
   const expensesTitleId = useId();
-  const [mounted, setMounted] = useState(false);
   const [salesSeries, setSalesSeries] = useState<SalesDayPoint[]>([]);
   const [expenses, setExpenses] = useState<ExpenseCategoryPoint[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const salesChartConfig = useMemo(
-    () =>
-      ({
-        total: {
-          color: "var(--chart-1)",
-          label: t("common.total"),
-        },
-      }) satisfies ChartConfig,
-    [t]
-  );
-
-  const expenseChartConfig = useMemo(
-    () =>
-      ({
-        category1: {
-          color: "var(--chart-1)",
-          label: t("dashboard.charts.expenses"),
-        },
-        category2: { color: "var(--chart-2)" },
-        category3: { color: "var(--chart-3)" },
-        category4: { color: "var(--chart-4)" },
-        category5: { color: "var(--chart-5)" },
-        value: { label: t("common.total") },
-      }) satisfies ChartConfig,
-    [t]
-  );
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [s, e] = await Promise.all([
-        fetchSalesDailySeries(14),
-        fetchExpenseTotalsByCategory(),
+      const [series, expenseTotals] = await Promise.all([
+        fetchSalesDailySeries(DASHBOARD_DAYS),
+        fetchExpenseTotalsByCategory(DASHBOARD_DAYS),
       ]);
-      setSalesSeries(s);
-      setExpenses(e);
+      setSalesSeries(series);
+      setExpenses(expenseTotals);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setError(translateError(t, message));
@@ -102,141 +52,70 @@ export function DashboardCharts() {
     load().catch(() => undefined);
   }, [load]);
 
-  const salesChartData = salesSeries.map((p) => ({
-    ...p,
-    label: p.day.slice(5),
-  }));
-
-  const expenseChartData = expenses.map((p) => ({
-    name: p.category,
-    value: Math.round(p.total * 100) / 100,
+  const hasSales = salesSeries.some((point) => point.total > 0);
+  const expenseTotal = expenses.reduce((sum, row) => sum + row.total, 0);
+  const expenseRows = expenses.map((row) => ({
+    detail: `${formatNumber(percentOf(row.total, expenseTotal))}٪`,
+    id: row.category,
+    label: expenseCategoryLabel(t, row.category),
+    length: percentOf(row.total, expenses[0]?.total ?? 0),
+    value: formatMoneyWhole(row.total),
   }));
 
   return (
-    <section aria-label={t("dashboard.title")} className="mt-10 space-y-8">
+    <section aria-label={t("dashboard.title")} className="mt-10 space-y-6">
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle id={salesTitleId}>
-            {t("dashboard.charts.salesTrend")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ChartContainer
-            className="min-h-[220px] w-full"
-            config={salesChartConfig}
-            style={{ height: CHART_HEIGHT }}
-          >
-            {mounted ? (
-              <BarChart
-                data={salesChartData}
-                margin={{ bottom: 0, left: 0, right: 8, top: 8 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis
-                  axisLine={false}
-                  dataKey="label"
-                  tick={{ fontSize: 11 }}
-                  tickLine={false}
-                />
-                <YAxis
-                  axisLine={false}
-                  tick={{ fontSize: 11 }}
-                  tickLine={false}
-                  width={40}
-                />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      formatter={(value) => [
-                        typeof value === "number"
-                          ? value.toFixed(2)
-                          : String(value ?? ""),
-                        t("common.total"),
-                      ]}
-                    />
-                  }
-                />
-                <Bar
-                  dataKey="total"
-                  fill="var(--color-total)"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            ) : null}
-          </ChartContainer>
-        </CardContent>
-      </Card>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle id={salesTitleId}>
+              {t("dashboard.charts.salesTrend")}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {hasSales ? (
+              <DailySalesChart data={salesSeries} height={CHART_HEIGHT} />
+            ) : (
+              <p className="text-muted-foreground py-6 text-sm">
+                {t("dashboard.charts.noData")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle id={expensesTitleId}>
-            {t("dashboard.charts.expenses")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {expenseChartData.length === 0 ? (
-            <p className="mt-4 text-muted-foreground text-sm">
-              {t("dashboard.charts.noData")}
-            </p>
-          ) : (
-            <ChartContainer
-              className="min-h-[220px] w-full"
-              config={expenseChartConfig}
-              style={{ height: CHART_HEIGHT }}
-            >
-              {mounted ? (
-                <PieChart>
-                  <Pie
-                    cx="50%"
-                    cy="50%"
-                    data={expenseChartData}
-                    dataKey="value"
-                    innerRadius={44}
-                    label={({ name, percent }) =>
-                      `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`
-                    }
-                    nameKey="name"
-                    outerRadius={72}
-                    paddingAngle={2}
-                  >
-                    {expenseChartData.map((row, i) => (
-                      <Cell
-                        fill={
-                          PIE_COLORS[i % PIE_COLORS.length] ?? "var(--chart-1)"
-                        }
-                        key={row.name}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value) =>
-                      typeof value === "number"
-                        ? value.toFixed(2)
-                        : String(value ?? "")
-                    }
-                  />
-                  <Legend />
-                </PieChart>
-              ) : null}
-            </ChartContainer>
-          )}
-        </CardContent>
-      </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle id={expensesTitleId}>
+              {t("dashboard.charts.expenses")}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {expenseRows.length > 0 ? (
+              <MeterList rows={expenseRows} />
+            ) : (
+              <p className="text-muted-foreground py-6 text-sm">
+                {t("dashboard.charts.noData")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       {isMudirDesktop() ? (
         <Button
+          data-icon="inline-start"
           onClick={() => {
             load().catch(() => undefined);
           }}
           type="button"
           variant="outline"
         >
+          <RefreshCw aria-hidden />
           {t("common.refresh")}
         </Button>
       ) : (

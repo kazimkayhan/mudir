@@ -25,10 +25,6 @@ export function readStoredThemeMode(): ThemeMode {
   return "system";
 }
 
-export function readStoredTheme(): "light" | "dark" {
-  return resolveTheme(readStoredThemeMode());
-}
-
 export function applyTheme(theme: "light" | "dark"): void {
   document.documentElement.classList.toggle("dark", theme === "dark");
 }

@@ -1,27 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { sumPaymentsInSaleCurrency } from "@/lib/payment-totals";
+import { sumPayments } from "@/lib/payment-totals";
 
-describe("sumPaymentsInSaleCurrency", () => {
-  it("sums same-currency payments", () => {
+describe("sumPayments", () => {
+  it("sums payment amounts", () => {
     expect(
-      sumPaymentsInSaleCurrency(
-        [
-          { amount: 100, currencyCode: "AFN", method: "cash" },
-          { amount: 50, currencyCode: "AFN", method: "cash" },
-        ],
-        "AFN",
-        70
-      )
+      sumPayments([
+        { amount: 100, method: "cash" },
+        { amount: 50, method: "cash" },
+      ])
     ).toBe(150);
-  });
-
-  it("converts USD into AFN sale total", () => {
-    expect(
-      sumPaymentsInSaleCurrency(
-        [{ amount: 10, currencyCode: "USD", method: "cash" }],
-        "AFN",
-        70
-      )
-    ).toBe(700);
   });
 });

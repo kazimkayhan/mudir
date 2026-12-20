@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
+import { setStoredSession } from "@/domain/auth/session";
+import { closeAppDatabase } from "@/lib/app-db";
 import { isMudirDesktop } from "@/lib/runtime";
 
 const backupStatusSchema = z.object({
@@ -20,24 +22,35 @@ export async function getBackupStatus(): Promise<BackupStatus | null> {
   return backupStatusSchema.parse(raw);
 }
 
-export async function createBackupBundle(
-  destPath: string,
-  companyName: string
-): Promise<void> {
-  await invoke("create_mudir_backup_bundle", { companyName, destPath });
+export async function createBackupBundle(destPath: string): Promise<void> {
+  await invoke("create_mudir_backup_bundle", { destPath });
 }
 
+/** Closes the live connection pool first so no stale page overwrites restored data. */
 export async function restoreBackupBundle(srcPath: string): Promise<void> {
+  await closeAppDatabase();
   await invoke("restore_mudir_backup_bundle", { srcPath });
 }
 
-export function runDailyBackupIfNeeded(
-  companyName: string
-): Promise<string | null> {
+/** Restore from a raw `.db` file (same safety steps as the bundle restore). */
+export async function restoreRawDatabase(srcPath: string): Promise<void> {
+  await closeAppDatabase();
+  await invoke("restore_mudir_database", { srcPath });
+}
+
+/** After a restore the users may differ, so sign out and reopen at login. */
+export function finishRestoreSession(): void {
+  setStoredSession(null);
+  if (typeof window !== "undefined") {
+    window.location.assign("/login");
+  }
+}
+
+export function runDailyBackupIfNeeded(): Promise<string | null> {
   if (!isMudirDesktop()) {
     return Promise.resolve(null);
   }
-  return invoke<string | null>("run_daily_backup_if_needed", { companyName });
+  return invoke<string | null>("run_daily_backup_if_needed");
 }
 
 export async function setAutoDailyBackup(enabled: boolean): Promise<void> {

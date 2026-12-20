@@ -27,7 +27,7 @@ export function AssetPreview({
   imageClassName,
 }: AssetPreviewProps) {
   const frameClass = cn(
-    "flex shrink-0 items-center justify-center overflow-hidden border border-border/60 bg-muted/25 shadow-sm ring-1 ring-border/40",
+    "border-border/60 bg-muted/25 ring-border/40 flex shrink-0 items-center justify-center overflow-hidden border shadow-sm ring-1",
     frameStyles[variant],
     className
   );
@@ -35,7 +35,7 @@ export function AssetPreview({
   if (!path) {
     return (
       <div className={frameClass}>
-        <ImageIcon aria-hidden className="size-8 text-muted-foreground/35" />
+        <ImageIcon aria-hidden className="text-muted-foreground/35 size-8" />
       </div>
     );
   }

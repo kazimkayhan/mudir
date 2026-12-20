@@ -37,7 +37,7 @@ export function returnSaleAtomic(
     return { error: parsed.error.message, ok: false };
   }
   const input = parsed.data;
-  const cashierId = input.cashierId;
+  const { cashierId } = input;
   if (!cashierId) {
     return { error: "validation.cashierRequired", ok: false };
   }

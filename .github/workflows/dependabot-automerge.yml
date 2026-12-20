@@ -12,7 +12,7 @@ jobs:
   dependabot:
     runs-on: ubuntu-latest
     if: ${{ github.actor == 'dependabot[bot]' }}
-    
+
     steps:
       - name: Generate GitHub App Token
         id: app-token

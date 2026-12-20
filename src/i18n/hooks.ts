@@ -1,16 +1,15 @@
-"use client";
+import type { TranslationKey } from "@/i18n";
+import { translate } from "@/i18n";
 
-import { useContext } from "react";
-import { I18nContext } from "@/i18n/context";
+type Translate = (
+  key: TranslationKey,
+  params?: Record<string, string | number>
+) => string;
 
-export function useI18n() {
-  const ctx = useContext(I18nContext);
-  if (!ctx) {
-    throw new Error("useI18n must be used within I18nProvider");
-  }
-  return ctx;
+export function useI18n(): { t: Translate } {
+  return { t: translate };
 }
 
-export function useTranslations() {
-  return useI18n().t;
+export function useTranslations(): Translate {
+  return translate;
 }

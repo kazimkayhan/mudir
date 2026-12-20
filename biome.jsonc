@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": [
+    "ultracite/biome/core",
+    "ultracite/biome/type-aware",
+    "ultracite/biome/drizzle",
+    "ultracite/biome/react",
+    "ultracite/biome/next",
+    "ultracite/biome/vitest"
+  ],
+  "files": {
+    "includes": [
+      "src/**",
+      "./*.json",
+      "./*.jsonc",
+      "./*.js",
+      "./*.ts",
+      "./*.mts",
+      "./*.mjs",
+      "!public/pdf.worker.min.mjs",
+      "!next-env.d.ts"
+    ]
+  },
+  "linter": {
+    "rules": {
+      "performance": {
+        "noJsxPropsBind": "off"
+      }
+    }
+  }
+}

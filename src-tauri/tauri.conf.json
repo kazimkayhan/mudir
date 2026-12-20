@@ -7,14 +7,16 @@
     "beforeDevCommand": "pnpm dev:next",
     "devUrl": "http://localhost:3000",
     "beforeBuildCommand": "pnpm build:next",
-    "frontendDist": "../dist"
+    "frontendDist": "../out"
   },
   "app": {
     "windows": [
       {
         "title": "مدیر — Mudir",
-        "width": 800,
-        "height": 600,
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 640,
         "resizable": true,
         "fullscreen": false
       }
@@ -25,11 +27,6 @@
         "scope": ["$APPDATA/**", "$APPLOCALDATA/**"]
       },
       "csp": "default-src 'self'; img-src 'self' data: blob: asset: https://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://localhost:* wss://localhost:*; font-src 'self' data:"
-    }
-  },
-  "plugins": {
-    "sql": {
-      "preload": ["sqlite:mudir.db", "sqlite:D:/MudirData/mudir.db"]
     }
   },
   "bundle": {

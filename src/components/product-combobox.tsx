@@ -17,14 +17,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { productSearchText } from "@/domain/products/search";
 import { useTranslations } from "@/i18n/hooks";
 import { cn } from "@/lib/utils";
-
-function productSearchValue(product: ProductRow): string {
-  return [product.id, product.name, product.sku, product.barcode]
-    .filter((part) => part != null && String(part).length > 0)
-    .join(" ");
-}
 
 interface ProductComboboxProps {
   allowNone?: boolean;
@@ -79,7 +74,7 @@ export function ProductCombobox({
         <Button
           aria-expanded={open}
           className={cn(
-            "h-9 w-full justify-between rounded-3xl border border-transparent bg-input/50 px-3 font-normal hover:bg-input/50",
+            "bg-input/50 hover:bg-input/50 h-9 w-full justify-between rounded-3xl border border-transparent px-3 font-normal",
             !selected && "text-muted-foreground",
             triggerClassName
           )}
@@ -117,15 +112,13 @@ export function ProductCombobox({
                     onValueChange(product.id);
                     setOpen(false);
                   }}
-                  value={productSearchValue(product)}
+                  value={productSearchText(product)}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{product.name}</div>
-                    {product.sku || product.barcode ? (
-                      <div className="truncate text-muted-foreground text-xs">
-                        {[product.sku, product.barcode]
-                          .filter(Boolean)
-                          .join(" · ")}
+                    {product.description ? (
+                      <div className="text-muted-foreground truncate text-xs">
+                        {product.description}
                       </div>
                     ) : null}
                     {showStock ? (

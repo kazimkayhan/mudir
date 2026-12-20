@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test as it } from "vitest";
 import {
   cashSessionCloseSchema,
   cashSessionOpenSchema,
@@ -6,7 +6,7 @@ import {
 } from "@/domain/finance/schemas";
 
 describe("expenseWriteSchema", () => {
-  test("parses valid expense", () => {
+  it("parses valid expense", () => {
     const v = expenseWriteSchema.parse({
       amount: 99.5,
       category: "rent",
@@ -17,7 +17,7 @@ describe("expenseWriteSchema", () => {
 });
 
 describe("cashSessionOpenSchema", () => {
-  test("allows zero opening", () => {
+  it("allows zero opening", () => {
     expect(
       cashSessionOpenSchema.parse({ openingBalance: 0 }).openingBalance
     ).toBe(0);
@@ -25,7 +25,7 @@ describe("cashSessionOpenSchema", () => {
 });
 
 describe("cashSessionCloseSchema", () => {
-  test("requires session id", () => {
+  it("requires session id", () => {
     const r = cashSessionCloseSchema.safeParse({ closingBalance: 100 });
     expect(r.success).toBe(false);
   });
