@@ -9,35 +9,27 @@ import {
 
 const products: ProductSearchable[] = [
   {
-    barcode: "8600123456789",
     description: "Deep cycle battery",
     id: "prod-1",
     model_number: "200AH-KAN",
     name: "BATTERY 200AH KAN",
-    sku: "BAT-200",
   },
   {
-    barcode: null,
     description: "CCTV cable",
     hs_code: "8544.42",
     id: "prod-2",
     name: "Cable Camera",
-    sku: "CAM-196",
   },
   {
-    barcode: null,
     description: "CCTV cable",
     id: "prod-3",
     name: "Cable Extension",
-    sku: "CBL-EXT",
   },
 ];
 
 describe("product search", () => {
-  it("matches name, sku, barcode, description, and other fields", () => {
+  it("matches name, description, and other fields", () => {
     expect(productMatchesQuery(products[0], "battery")).toBe(true);
-    expect(productMatchesQuery(products[0], "BAT-200")).toBe(true);
-    expect(productMatchesQuery(products[0], "8600123456789")).toBe(true);
     expect(productMatchesQuery(products[0], "200AH-KAN")).toBe(true);
     expect(productMatchesQuery(products[1], "8544.42")).toBe(true);
     expect(productMatchesQuery(products[1], "cctv")).toBe(true);
@@ -53,10 +45,9 @@ describe("product search", () => {
     expect(findProductsByQuery(products, "battery")[0]?.id).toBe("prod-1");
   });
 
-  it("resolves exact sku or barcode first", () => {
-    expect(resolveProductFromQuery(products, "CAM-196")?.id).toBe("prod-2");
-    expect(resolveProductFromQuery(products, "8600123456789")?.id).toBe(
-      "prod-1"
+  it("resolves an exact name first", () => {
+    expect(resolveProductFromQuery(products, "cable extension")?.id).toBe(
+      "prod-3"
     );
   });
 
@@ -69,8 +60,8 @@ describe("product search", () => {
 
   it("does not match unrelated products by shared numeric prices", () => {
     const pricedProducts: (ProductSearchable & { sale_price: number })[] = [
-      { id: "a", name: "Alpha Panel", sale_price: 12_500, sku: "A-1" },
-      { id: "b", name: "Beta Lamp", sale_price: 12_500, sku: "B-1" },
+      { id: "a", name: "Alpha Panel", sale_price: 12_500 },
+      { id: "b", name: "Beta Lamp", sale_price: 12_500 },
     ];
 
     expect(findProductsByQuery(pricedProducts, "12500")).toHaveLength(0);

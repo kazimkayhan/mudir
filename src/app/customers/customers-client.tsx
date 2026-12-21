@@ -37,6 +37,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { AFGHAN_PROVINCES } from "@/domain/afghan-provinces";
 import { parseCurrency } from "@/domain/money/currency";
 import type { OpenDebt } from "@/hooks/use-debt-payment";
 import { useDebtPayment } from "@/hooks/use-debt-payment";
@@ -78,6 +80,22 @@ const saleDebt = (
     ? { balance: sale.balance_due, currency: parseCurrency(sale.currency_code) }
     : undefined;
 
+/** What the customer table search matches: name, phone and province. */
+const customerSearchText = (customer: CustomerRow): string =>
+  [customer.name, customer.phone ?? "", customer.province ?? ""].join(" ");
+
+const customerDialogTitle = (customer: CustomerRow | null) =>
+  customer ? "customers.editCustomer" : "customers.newCustomer";
+
+/** The edit form's starting values; all empty for a new customer. */
+const customerFormValues = (customer: CustomerRow | null) => ({
+  address: customer?.address ?? "",
+  businessName: customer?.business_name ?? "",
+  name: customer?.name ?? "",
+  phone: customer?.phone ?? "",
+  province: customer?.province ?? "",
+});
+
 export function CustomersClient() {
   const { t } = useI18n();
   const uid = useId();
@@ -92,9 +110,8 @@ export function CustomersClient() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [businessName, setBusinessName] = useState("");
-  const [licenseNumber, setLicenseNumber] = useState("");
-  const [city, setCity] = useState("");
-  const [email, setEmail] = useState("");
+  const [province, setProvince] = useState("");
+  const [address, setAddress] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [sales, setSales] = useState<
     Awaited<ReturnType<typeof listSalesForCustomer>>
@@ -142,27 +159,20 @@ export function CustomersClient() {
     refresh().catch(() => undefined);
   }, [refresh]);
 
-  const openCreate = () => {
-    setEditCustomer(null);
-    setName("");
-    setPhone("");
-    setBusinessName("");
-    setLicenseNumber("");
-    setCity("");
-    setEmail("");
+  /** Opens the dialog empty (new customer) or filled from `customer` (edit). */
+  const openDialog = (customer: CustomerRow | null) => {
+    const form = customerFormValues(customer);
+    setEditCustomer(customer);
+    setName(form.name);
+    setPhone(form.phone);
+    setBusinessName(form.businessName);
+    setProvince(form.province);
+    setAddress(form.address);
+    setSaveError(null);
     setDialogOpen(true);
   };
-
-  const openEdit = (c: CustomerRow) => {
-    setEditCustomer(c);
-    setName(c.name);
-    setPhone(c.phone ?? "");
-    setBusinessName(c.business_name ?? "");
-    setLicenseNumber(c.license_number ?? "");
-    setCity(c.city ?? "");
-    setEmail(c.email ?? "");
-    setDialogOpen(true);
-  };
+  const openCreate = () => openDialog(null);
+  const openEdit = (c: CustomerRow) => openDialog(c);
 
   const save = async () => {
     if (!name.trim()) {
@@ -173,12 +183,11 @@ export function CustomersClient() {
     setSaveBusy(true);
     try {
       const payload = {
+        address,
         businessName,
-        city,
-        email,
-        licenseNumber,
         name: name.trim(),
         phone,
+        province,
       };
       if (editCustomer) {
         await updateCustomer({ ...payload, id: editCustomer.id });
@@ -339,9 +348,7 @@ export function CustomersClient() {
             <DataTable
               columns={columns}
               data={customers}
-              getSearchText={(customer) =>
-                [customer.name, customer.phone ?? ""].join(" ")
-              }
+              getSearchText={customerSearchText}
             />
           </CardContent>
         </Card>
@@ -350,7 +357,7 @@ export function CustomersClient() {
       <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("common.add")}</DialogTitle>
+            <DialogTitle>{t(customerDialogTitle(editCustomer))}</DialogTitle>
           </DialogHeader>
           <FieldGroup>
             <Field>
@@ -369,50 +376,51 @@ export function CustomersClient() {
               <Input
                 dir="auto"
                 id={phoneId}
+                inputMode="tel"
                 onChange={(e) => {
                   setPhone(e.target.value);
                 }}
+                type="tel"
                 value={phone}
               />
             </Field>
             <Field>
-              <Label htmlFor="customers-customers-businessName">
+              <Label htmlFor={`${uid}-business-name`}>
                 {t("customers.businessName")}
               </Label>
               <Input
-                id="customers-customers-businessName"
+                id={`${uid}-business-name`}
                 onChange={(e) => setBusinessName(e.target.value)}
                 value={businessName}
               />
             </Field>
             <Field>
-              <Label htmlFor="customers-customers-licenseNumber">
-                {t("customers.licenseNumber")}
+              <Label htmlFor={`${uid}-province`}>
+                {t("customers.province")}
               </Label>
               <Input
-                id="customers-customers-licenseNumber"
-                onChange={(e) => setLicenseNumber(e.target.value)}
-                value={licenseNumber}
-              />
-            </Field>
-            <Field>
-              <Label htmlFor="customers-setup-city">{t("setup.city")}</Label>
-              <Input
-                id="customers-setup-city"
-                onChange={(e) => setCity(e.target.value)}
-                value={city}
-              />
-            </Field>
-            <Field>
-              <Label htmlFor="customers-auth-email">{t("auth.email")}</Label>
-              <Input
                 autoComplete="off"
-                dir="ltr"
-                id="customers-auth-email"
-                onChange={(e) => setEmail(e.target.value)}
-                spellCheck={false}
-                type="email"
-                value={email}
+                dir="auto"
+                id={`${uid}-province`}
+                list={`${uid}-provinces`}
+                onChange={(e) => setProvince(e.target.value)}
+                placeholder={t("customers.provincePlaceholder")}
+                value={province}
+              />
+              <datalist id={`${uid}-provinces`}>
+                {AFGHAN_PROVINCES.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </Field>
+            <Field>
+              <Label htmlFor={`${uid}-address`}>{t("customers.address")}</Label>
+              <Textarea
+                dir="auto"
+                id={`${uid}-address`}
+                onChange={(e) => setAddress(e.target.value)}
+                rows={2}
+                value={address}
               />
             </Field>
             {saveError ? (
@@ -436,14 +444,14 @@ export function CustomersClient() {
               }}
               type="button"
             >
-              {saveBusy ? t("common.loading") : t("common.save")}
+              {saveBusy ? t("common.saving") : t("common.save")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog onOpenChange={() => setDetailId(null)} open={detailId !== null}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("customers.history")}</DialogTitle>
           </DialogHeader>

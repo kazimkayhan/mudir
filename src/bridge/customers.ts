@@ -8,15 +8,13 @@ import { runInTransaction } from "@/lib/run-in-transaction";
 const customerRowSchema = z.object({
   address: z.string().nullable(),
   business_name: z.string().nullable().optional(),
-  city: z.string().nullable().optional(),
   created_at: z.string(),
   customer_type: z.string().nullable().optional(),
-  email: z.string().nullable().optional(),
   id: z.string(),
-  license_number: z.string().nullable().optional(),
   name: z.string(),
   note: z.string().nullable(),
   phone: z.string().nullable(),
+  province: z.string().nullable().optional(),
 });
 
 export type CustomerRow = z.infer<typeof customerRowSchema>;
@@ -24,17 +22,15 @@ export type CustomerRow = z.infer<typeof customerRowSchema>;
 export interface CustomerWriteInput {
   address?: string;
   businessName?: string;
-  city?: string;
   customerType?: string;
-  email?: string;
-  licenseNumber?: string;
   name: string;
   note?: string;
   phone?: string;
+  province?: string;
 }
 
 const CUSTOMER_SELECT =
-  "SELECT id, name, phone, address, note, created_at, business_name, customer_type, license_number, city, email FROM customers";
+  "SELECT id, name, phone, address, note, created_at, business_name, customer_type, province FROM customers";
 
 export async function listCustomers(limit = 500): Promise<CustomerRow[]> {
   if (!isTauri()) {
@@ -65,8 +61,8 @@ export async function insertCustomer(
     await db.execute(
       `INSERT INTO customers (
         id, name, phone, address, note, created_at, business_name, customer_type,
-        license_number, city, email, is_active
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1)`,
+        province, is_active
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1)`,
       [
         id,
         name,
@@ -76,9 +72,7 @@ export async function insertCustomer(
         now,
         raw.businessName?.trim() || null,
         raw.customerType?.trim() || "clinic",
-        raw.licenseNumber?.trim() || null,
-        raw.city?.trim() || null,
-        raw.email?.trim() || null,
+        raw.province?.trim() || null,
       ]
     );
     await appendAuditLog(db, {
@@ -100,21 +94,17 @@ export async function updateCustomer(
   }
   const operatorId = await requireOperatorId();
   await runInTransaction(async (db) => {
+    // Only the fields on the customer form; note and type keep their values.
     await db.execute(
       `UPDATE customers SET
-        name = $1, phone = $2, address = $3, note = $4, business_name = $5,
-        customer_type = $6, license_number = $7, city = $8, email = $9
-      WHERE id = $10`,
+        name = $1, phone = $2, address = $3, business_name = $4, province = $5
+      WHERE id = $6`,
       [
         raw.name.trim(),
         raw.phone?.trim() || null,
         raw.address?.trim() || null,
-        raw.note?.trim() || null,
         raw.businessName?.trim() || null,
-        raw.customerType?.trim() || null,
-        raw.licenseNumber?.trim() || null,
-        raw.city?.trim() || null,
-        raw.email?.trim() || null,
+        raw.province?.trim() || null,
         raw.id,
       ]
     );

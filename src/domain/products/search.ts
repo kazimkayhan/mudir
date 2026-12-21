@@ -1,5 +1,4 @@
 export interface ProductSearchable {
-  barcode?: string | null;
   brand_id?: string | null;
   category_id?: string | null;
   condition?: string;
@@ -11,7 +10,6 @@ export interface ProductSearchable {
   model_number?: string | null;
   name: string;
   product_type?: string;
-  sku: string | null;
   specs_json?: string | null;
   tracking_mode?: string;
   unit_of_measure?: string;
@@ -23,8 +21,6 @@ function productSearchFields(product: ProductSearchable): string[] {
   const values = [
     product.id,
     product.name,
-    product.sku,
-    product.barcode,
     product.description,
     product.model_number,
     product.country_of_origin,
@@ -88,16 +84,8 @@ function scoreProductMatch(product: ProductSearchable, query: string): number {
   }
 
   const name = product.name.toLowerCase();
-  const sku = product.sku?.toLowerCase() ?? "";
-  const barcode = product.barcode?.toLowerCase() ?? "";
 
   let score = 1;
-  if (sku === normalizedQuery) {
-    score += 1000;
-  }
-  if (barcode === normalizedQuery) {
-    score += 1000;
-  }
   if (product.id.toLowerCase() === normalizedQuery) {
     score += 900;
   }
@@ -107,22 +95,10 @@ function scoreProductMatch(product: ProductSearchable, query: string): number {
   if (name.startsWith(normalizedQuery)) {
     score += 200;
   }
-  if (sku.startsWith(normalizedQuery)) {
-    score += 150;
-  }
-  if (barcode.startsWith(normalizedQuery)) {
-    score += 150;
-  }
 
   for (const token of tokens) {
     if (name.includes(token)) {
       score += 20;
-    }
-    if (sku.includes(token)) {
-      score += 15;
-    }
-    if (barcode.includes(token)) {
-      score += 15;
     }
   }
 

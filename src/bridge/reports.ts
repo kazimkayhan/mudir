@@ -303,7 +303,6 @@ export async function fetchTopProducts(
 }
 
 const inventoryReportRowSchema = z.object({
-  barcode: z.string().nullable(),
   condition: z.string().nullable(),
   cost_price: z.coerce.number(),
   created_at: z.string(),
@@ -313,7 +312,6 @@ const inventoryReportRowSchema = z.object({
   name: z.string(),
   on_hand_qty: z.coerce.number(),
   sale_price: z.coerce.number(),
-  sku: z.string().nullable(),
   sold_in_window: z.coerce.number(),
 });
 
@@ -328,7 +326,7 @@ export async function fetchInventoryReport(
   since.setUTCDate(since.getUTCDate() - SALES_WINDOW_DAYS);
   const db = await loadAppDatabase();
   const raw = await db.select<unknown>(
-    `SELECT p.id, p.name, p.sku, p.barcode, p.condition, p.on_hand_qty, p.cost_price, p.sale_price, p.currency, p.created_at,
+    `SELECT p.id, p.name, p.condition, p.on_hand_qty, p.cost_price, p.sale_price, p.currency, p.created_at,
             COALESCE(sold.sold_in_window, 0) AS sold_in_window,
             sold.last_sold_at
      FROM products p
@@ -351,7 +349,6 @@ export async function fetchInventoryReport(
     .map((row) =>
       buildInventoryReportRow(
         {
-          barcode: row.barcode,
           condition: row.condition ?? "new",
           costPrice: row.cost_price,
           createdAt: row.created_at,
@@ -361,7 +358,6 @@ export async function fetchInventoryReport(
           name: row.name,
           onHandQty: row.on_hand_qty,
           salePrice: row.sale_price,
-          sku: row.sku,
           soldInWindow: row.sold_in_window,
         },
         now
@@ -385,8 +381,6 @@ export function inventoryReportCsv(
   const lines = rows.map((row) =>
     [
       row.name,
-      row.sku,
-      row.barcode,
       row.onHandQty,
       row.currency,
       row.costPrice,

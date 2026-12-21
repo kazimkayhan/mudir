@@ -290,4 +290,10 @@
   .print-hidden {
     display: none !important;
   }
+
+  /* Dialogs scroll on screen; never clip the receipt on paper. */
+  [data-slot="dialog-content"] {
+    max-height: none !important;
+    overflow: visible !important;
+  }
 }

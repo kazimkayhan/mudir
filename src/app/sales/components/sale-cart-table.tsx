@@ -123,11 +123,6 @@ export function SaleCartTable({
                         type="button"
                       >
                         <span className="truncate">{product.name}</span>
-                        {product.sku ? (
-                          <span className="text-muted-foreground truncate font-mono text-xs">
-                            {product.sku}
-                          </span>
-                        ) : null}
                       </button>
                     ))}
                   </div>

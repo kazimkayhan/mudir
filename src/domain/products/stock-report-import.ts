@@ -172,7 +172,6 @@ export function stockReportRowToProductInput(
     options.salePriceMode === "same_as_cost" ? row.costPrice : 0;
 
   return {
-    barcode: row.code,
     condition: "new",
     cost_price: row.costPrice,
     currency: options.currency,
@@ -222,7 +221,7 @@ function parseCsvDataLine(
   indices: CsvColumnIndices
 ): StockReportImportRow | null {
   const cells = line.split(delimiter).map((cell) => cell.trim());
-  const code = cells[indices.codeIdx] ?? "";
+  const code = indices.codeIdx >= 0 ? (cells[indices.codeIdx] ?? "") : "";
   const name = cells[indices.nameIdx] ?? "";
   const quantity = Number.parseInt(cells[indices.qtyIdx] ?? "0", 10);
   if (!name || Number.isNaN(quantity)) {
@@ -264,7 +263,9 @@ export function parseStockReportCsv(text: string): StockReportParseResult {
   const headers = lines[0].split(delimiter).map(normalizeHeader);
   const indices = findCsvColumnIndices(headers);
 
-  if (indices.codeIdx < 0 || indices.nameIdx < 0 || indices.qtyIdx < 0) {
+  // A Code column may be present (POWER LIGHT reports) but is not needed:
+  // Mudir has no product codes.
+  if (indices.nameIdx < 0 || indices.qtyIdx < 0) {
     throw new Error("products.import.invalidCsv");
   }
 

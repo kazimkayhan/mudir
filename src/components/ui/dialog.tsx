@@ -47,40 +47,77 @@ function DialogOverlay({
   );
 }
 
+const TABBABLE =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The close button comes first in the DOM (so it can stick to the top), but
+ * opening a dialog should still focus its first field, not the close button.
+ */
+const focusFirstField = (event: Event) => {
+  const container = event.target;
+  if (!(container instanceof HTMLElement)) {
+    return;
+  }
+  const first = [...container.querySelectorAll<HTMLElement>(TABBABLE)].find(
+    (element) => !element.closest("[data-dialog-close-row]")
+  );
+  if (first) {
+    event.preventDefault();
+    first.focus();
+  }
+};
+
 function DialogContent({
   className,
   children,
+  onOpenAutoFocus,
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
 }) {
   const t = useTranslations();
+  // max-h + overflow-y-auto: on short laptop screens a long form scrolls
+  // inside the dialog instead of running off the screen.
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         aria-describedby={undefined}
         className={cn(
-          "data-open:fade-in-0 data-open:zoom-in-95 data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover text-popover-foreground ring-foreground/5 data-closed:animate-out data-open:animate-in dark:ring-foreground/10 fixed start-1/2 top-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-4xl p-6 text-sm shadow-xl ring-1 duration-100 outline-none sm:max-w-md rtl:translate-x-1/2",
+          "data-open:fade-in-0 data-open:zoom-in-95 data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover text-popover-foreground ring-foreground/5 data-closed:animate-out data-open:animate-in dark:ring-foreground/10 fixed start-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 overflow-y-auto overscroll-contain rounded-4xl p-6 text-sm shadow-xl ring-1 duration-100 outline-none sm:max-w-md rtl:translate-x-1/2",
           className
         )}
         data-slot="dialog-content"
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (!event.defaultPrevented) {
+            focusFirstField(event);
+          }
+        }}
         {...props}
       >
-        {children}
         {showCloseButton ? (
-          <DialogPrimitive.Close asChild data-slot="dialog-close">
-            <Button
-              className="bg-secondary absolute end-4 top-4"
-              size="icon-sm"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">{t("common.close")}</span>
-            </Button>
-          </DialogPrimitive.Close>
+          // Zero-height sticky row: the close button stays in view while a
+          // long dialog scrolls. -mb-6 cancels the grid gap it would add.
+          <div
+            className="sticky top-6 z-10 h-0 [.grid>&]:-mb-6"
+            data-dialog-close-row
+          >
+            <DialogPrimitive.Close asChild data-slot="dialog-close">
+              <Button
+                className="bg-secondary absolute -end-2 -top-2"
+                size="icon-sm"
+                variant="ghost"
+              >
+                <XIcon />
+                <span className="sr-only">{t("common.close")}</span>
+              </Button>
+            </DialogPrimitive.Close>
+          </div>
         ) : null}
+        {children}
       </DialogPrimitive.Content>
     </DialogPortal>
   );

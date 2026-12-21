@@ -17,7 +17,6 @@ const MS_PER_DAY = 86_400_000;
 export type InventoryStockStatus = "out" | "low" | "slow" | "ok";
 
 export interface InventoryReportSourceRow {
-  barcode: string | null;
   /** "new" or "used"; shown so two products with the same name can be told apart. */
   condition: string;
   costPrice: number;
@@ -29,7 +28,6 @@ export interface InventoryReportSourceRow {
   name: string;
   onHandQty: number;
   salePrice: number;
-  sku: string | null;
   /** Units sold in the last SALES_WINDOW_DAYS days, returned sales excluded. */
   soldInWindow: number;
 }

@@ -10,9 +10,8 @@ function datedFileName(prefix: string): string {
 export async function exportProductsCsv(): Promise<void> {
   const products = await listProducts(false);
   const csv = rowsToCsv(
-    ["code", "name", "cost_price", "sale_price", "qty", "currency"],
+    ["name", "cost_price", "sale_price", "qty", "currency"],
     products.map((p) => [
-      p.sku ?? p.barcode ?? "",
       p.name,
       p.cost_price,
       p.sale_price,
@@ -26,23 +25,12 @@ export async function exportProductsCsv(): Promise<void> {
 export async function exportCustomersCsv(): Promise<void> {
   const customers = await listCustomers();
   const csv = rowsToCsv(
-    [
-      "name",
-      "phone",
-      "business_name",
-      "license_number",
-      "city",
-      "email",
-      "address",
-      "note",
-    ],
+    ["name", "phone", "business_name", "province", "address", "note"],
     customers.map((c) => [
       c.name,
       c.phone,
       c.business_name,
-      c.license_number,
-      c.city,
-      c.email,
+      c.province,
       c.address,
       c.note,
     ])
@@ -53,26 +41,8 @@ export async function exportCustomersCsv(): Promise<void> {
 export async function exportSuppliersCsv(): Promise<void> {
   const suppliers = await listSuppliers();
   const csv = rowsToCsv(
-    [
-      "name",
-      "phone",
-      "country",
-      "currency",
-      "email",
-      "address",
-      "lead_time_days",
-      "bank_details",
-    ],
-    suppliers.map((s) => [
-      s.name,
-      s.phone,
-      s.country,
-      s.currency,
-      s.email,
-      s.address,
-      s.lead_time_days,
-      s.bank_details,
-    ])
+    ["name", "phone", "country", "currency", "address"],
+    suppliers.map((s) => [s.name, s.phone, s.country, s.currency, s.address])
   );
   downloadCsv(datedFileName("mudir-suppliers"), csv);
 }

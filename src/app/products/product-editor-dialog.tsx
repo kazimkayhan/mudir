@@ -43,7 +43,6 @@ interface ProductEditorDialogProps {
 }
 
 const defaultFormValues: ProductWriteFormInput = {
-  barcode: "",
   condition: "new",
   cost_price: 0,
   currency: "AFN",
@@ -51,7 +50,6 @@ const defaultFormValues: ProductWriteFormInput = {
   name: "",
   opening_qty: 0,
   sale_price: 0,
-  sku: "",
 };
 
 export function ProductEditorDialog({
@@ -63,8 +61,6 @@ export function ProductEditorDialog({
 }: ProductEditorDialogProps) {
   const t = useTranslations();
   const nameId = useId();
-  const barcodeId = useId();
-  const skuId = useId();
   const descriptionId = useId();
   const saleId = useId();
   const costId = useId();
@@ -102,14 +98,12 @@ export function ProductEditorDialog({
     setSubmitError(null);
     if (mode === "edit" && initial) {
       reset({
-        barcode: initial.barcode ?? "",
         condition: initial.condition,
         cost_price: initial.cost_price,
         currency: parseCurrency(initial.currency),
         description: initial.description ?? "",
         name: initial.name,
         sale_price: initial.sale_price,
-        sku: initial.sku ?? "",
       });
     } else {
       reset(defaultFormValues);
@@ -145,7 +139,7 @@ export function ProductEditorDialog({
       }}
       open={open}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {mode === "create" ? t("products.add") : t("common.edit")}
@@ -174,29 +168,6 @@ export function ProductEditorDialog({
                 </p>
               ) : null}
             </Field>
-            <div className="grid grid-cols-2 gap-4">
-              <Field>
-                <Label htmlFor={barcodeId}>{t("products.barcode")}</Label>
-                <Input
-                  dir="ltr"
-                  id={barcodeId}
-                  spellCheck={false}
-                  {...register("barcode")}
-                />
-                <p className="text-muted-foreground text-xs">
-                  {t("products.barcodeHint")}
-                </p>
-              </Field>
-              <Field>
-                <Label htmlFor={skuId}>{t("products.sku")}</Label>
-                <Input
-                  dir="ltr"
-                  id={skuId}
-                  spellCheck={false}
-                  {...register("sku")}
-                />
-              </Field>
-            </div>
             <Field>
               <Label htmlFor={currencyId}>{t("products.currency")}</Label>
               <Select
@@ -219,7 +190,7 @@ export function ProductEditorDialog({
                   : t("products.currencyHint")}
               </p>
             </Field>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field>
                 <Label htmlFor={saleId}>
                   {t("products.salePriceIn", {

@@ -4,17 +4,15 @@ import { Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CustomerRow } from "@/bridge/customers";
 import type { ProductRow } from "@/bridge/products";
+import {
+  customerOptions,
+  productOptions,
+  SearchableSelect,
+} from "@/components/searchable-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { CurrencyCode } from "@/domain/money/currency";
 import {
   convertMoney,
@@ -129,24 +127,14 @@ export function SaleEditForm({
           <Label htmlFor="sale-edit-form-pos-customer">
             {t("pos.customer")}
           </Label>
-          <Select
-            onValueChange={(value) => {
-              onCustomerChange(value === "__none__" ? "" : value);
-            }}
-            value={customerId || "__none__"}
-          >
-            <SelectTrigger className="w-full" id="sale-edit-form-pos-customer">
-              <SelectValue placeholder={t("common.none")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__none__">{t("common.none")}</SelectItem>
-              {customers.map((customer) => (
-                <SelectItem key={customer.id} value={customer.id}>
-                  {customer.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SearchableSelect
+            id="sale-edit-form-pos-customer"
+            noneLabel={t("common.none")}
+            onValueChange={onCustomerChange}
+            options={customerOptions(customers)}
+            placeholder={t("common.none")}
+            value={customerId}
+          />
         </Field>
         <Field className="sm:col-span-2">
           <Label htmlFor="sale-edit-form-common-discount">
@@ -228,21 +216,13 @@ export function SaleEditForm({
           <Label htmlFor="sale-edit-form-pos-addProduct">
             {t("pos.addProduct")}
           </Label>
-          <Select onValueChange={setAddProductId} value={addProductId}>
-            <SelectTrigger
-              className="w-full"
-              id="sale-edit-form-pos-addProduct"
-            >
-              <SelectValue placeholder={t("pos.searchProduct")} />
-            </SelectTrigger>
-            <SelectContent>
-              {addableProducts.map((product) => (
-                <SelectItem key={product.id} value={product.id}>
-                  {product.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SearchableSelect
+            id="sale-edit-form-pos-addProduct"
+            onValueChange={setAddProductId}
+            options={productOptions(addableProducts)}
+            placeholder={t("pos.searchProduct")}
+            value={addProductId}
+          />
         </Field>
         <Button
           className="w-full sm:w-auto"

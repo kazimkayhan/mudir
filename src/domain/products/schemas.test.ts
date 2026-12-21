@@ -1,6 +1,5 @@
 import { describe, expect, test as it } from "vitest";
 import {
-  normalizeSku,
   productUpdateSchema,
   productWriteSchema,
 } from "@/domain/products/schemas";
@@ -41,11 +40,5 @@ describe("productUpdateSchema", () => {
       sale_price: 1,
     });
     expect(r.id).toBe("p1");
-  });
-});
-
-describe("normalizeSku", () => {
-  it("returns null for blank", () => {
-    expect(normalizeSku("  ")).toBeNull();
   });
 });

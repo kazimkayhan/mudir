@@ -35,6 +35,10 @@ import { BatchReceiveFields } from "@/components/inventory/batch-receive-fields"
 import { PageHeader } from "@/components/page-header";
 import { PaymentMethodSelect } from "@/components/payment-method-select";
 import { ProductCombobox } from "@/components/product-combobox";
+import {
+  SearchableSelect,
+  supplierOptions,
+} from "@/components/searchable-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,13 +53,6 @@ import { Field, FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -257,7 +254,6 @@ export function PurchasesClient() {
   const uid = useId();
   const supNameId = `${uid}-sup-name`;
   const supPhoneId = `${uid}-sup-phone`;
-  const refId = `${uid}-ref`;
   const notesId = `${uid}-notes`;
   const lineProductId = `${uid}-line-product`;
   const lineQtyId = `${uid}-line-qty`;
@@ -268,14 +264,12 @@ export function PurchasesClient() {
   const supEditPhoneId = `${uid}-sup-edit-phone`;
   const payAmountId = `${uid}-pay-amount`;
   const payDateId = `${uid}-pay-date`;
-  const payRefId = `${uid}-pay-ref`;
   const payNotesId = `${uid}-pay-notes`;
 
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierRow[]>([]);
   const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
   const [supplierId, setSupplierId] = useState("");
-  const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [receiveMeta, setReceiveMeta] = useState<
@@ -307,7 +301,6 @@ export function PurchasesClient() {
     new Date().toISOString().slice(0, 10)
   );
   const [paymentMethod, setPaymentMethod] = useState("cash");
-  const [paymentReference, setPaymentReference] = useState("");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [paymentBusy, setPaymentBusy] = useState(false);
 
@@ -353,7 +346,6 @@ export function PurchasesClient() {
     setPurchasePayments(payments);
     payment.startPaying(billDebt(d?.purchase));
     setPaymentDate(new Date().toISOString().slice(0, 10));
-    setPaymentReference("");
     setPaymentNotes("");
   };
 
@@ -376,7 +368,6 @@ export function PurchasesClient() {
         notes: paymentNotes.trim() || undefined,
         paymentDate: `${paymentDate}T12:00:00.000Z`,
         purchaseId: detailId,
-        reference: paymentReference.trim() || undefined,
         usdRate: payment.submitRate,
       });
       toastSuccess(t("purchases.toast.paymentRecorded"));
@@ -429,9 +420,8 @@ export function PurchasesClient() {
   };
 
   const pickSupplier = (value: string) => {
-    const nextId = value === "__none__" ? "" : value;
-    setSupplierId(nextId);
-    const start = supplierStartCurrency(suppliers, nextId, lines.length > 0);
+    setSupplierId(value);
+    const start = supplierStartCurrency(suppliers, value, lines.length > 0);
     if (start) {
       setPurchaseCurrency(start);
     }
@@ -639,13 +629,11 @@ export function PurchasesClient() {
         amountPaidNow: paidNowValue,
         currency: purchaseCurrency,
         notes: notes.trim() || undefined,
-        reference: reference.trim() || undefined,
         supplierId: supplierId || undefined,
         usdRate: purchaseNeedsRate ? purchaseRate : null,
       });
       setLines([]);
       setPaidNow(null);
-      setReference("");
       setNotes("");
       toastSuccess(t("purchases.toast.recorded"));
       await refresh();
@@ -686,33 +674,13 @@ export function PurchasesClient() {
               <Label htmlFor="purchases-purchases-supplier">
                 {t("purchases.supplier")}
               </Label>
-              <Select
+              <SearchableSelect
+                id="purchases-purchases-supplier"
+                noneLabel="—"
                 onValueChange={pickSupplier}
-                value={supplierId || "__none__"}
-              >
-                <SelectTrigger
-                  className="w-full"
-                  id="purchases-purchases-supplier"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">—</SelectItem>
-                  {suppliers.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <Label htmlFor={refId}>{t("purchases.reference")}</Label>
-              <Input
-                dir="auto"
-                id={refId}
-                onChange={(e) => setReference(e.target.value)}
-                value={reference}
+                options={supplierOptions(suppliers)}
+                placeholder="—"
+                value={supplierId}
               />
             </Field>
             <BillCurrencyFields
@@ -888,7 +856,9 @@ export function PurchasesClient() {
               <Input
                 dir="auto"
                 id={supPhoneId}
+                inputMode="tel"
                 onChange={(e) => setNewSupPhone(e.target.value)}
+                type="tel"
                 value={newSupPhone}
               />
             </Field>
@@ -942,7 +912,9 @@ export function PurchasesClient() {
               <Input
                 dir="auto"
                 id={supEditPhoneId}
+                inputMode="tel"
                 onChange={(e) => setEditSupPhone(e.target.value)}
+                type="tel"
                 value={editSupPhone}
               />
             </Field>
@@ -969,7 +941,7 @@ export function PurchasesClient() {
       </Dialog>
 
       <Dialog onOpenChange={() => setDetailId(null)} open={detailId !== null}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("purchases.detail")}</DialogTitle>
           </DialogHeader>
@@ -979,9 +951,6 @@ export function PurchasesClient() {
                 <p>
                   {t("purchases.supplier")}:{" "}
                   {detail.purchase.supplier_name ?? "—"}
-                </p>
-                <p>
-                  {t("purchases.reference")}: {detail.purchase.reference ?? "—"}
                 </p>
                 <p>
                   {t("purchases.totalCost")}:{" "}
@@ -1101,17 +1070,6 @@ export function PurchasesClient() {
                         id="purchases-paymentMethod"
                         onValueChange={setPaymentMethod}
                         value={paymentMethod}
-                      />
-                    </Field>
-                    <Field>
-                      <Label htmlFor={payRefId}>
-                        {t("payments.reference")}
-                      </Label>
-                      <Input
-                        dir="auto"
-                        id={payRefId}
-                        onChange={(e) => setPaymentReference(e.target.value)}
-                        value={paymentReference}
                       />
                     </Field>
                     <Field>

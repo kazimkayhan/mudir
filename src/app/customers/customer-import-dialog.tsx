@@ -91,6 +91,7 @@ export function CustomerImportDialog({
           name: row.name,
           note: row.note || undefined,
           phone: row.phone || undefined,
+          province: row.province || undefined,
         });
         if (row.phone) {
           phones.add(row.phone);
@@ -114,7 +115,7 @@ export function CustomerImportDialog({
 
   return (
     <Dialog onOpenChange={(next) => !next && onClose()} open={open}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("data.import.customersTitle")}</DialogTitle>
         </DialogHeader>

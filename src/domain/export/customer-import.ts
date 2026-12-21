@@ -3,6 +3,7 @@ export interface CustomerImportRow {
   name: string;
   note: string;
   phone: string;
+  province: string;
   sourceLine: number;
 }
 
@@ -58,6 +59,11 @@ export function parseCustomerImportCsv(text: string): CustomerImportRow[] {
   const phoneIndex = headers.indexOf("phone");
   const addressIndex = headers.indexOf("address");
   const noteIndex = headers.indexOf("note");
+  // Files exported before provinces replaced cities have a "city" column.
+  const provinceIndex =
+    headers.indexOf("province") >= 0
+      ? headers.indexOf("province")
+      : headers.indexOf("city");
 
   const rows: CustomerImportRow[] = [];
   for (let lineIndex = 1; lineIndex < lines.length; lineIndex += 1) {
@@ -71,6 +77,7 @@ export function parseCustomerImportCsv(text: string): CustomerImportRow[] {
       name,
       note: noteIndex >= 0 ? (cells[noteIndex]?.trim() ?? "") : "",
       phone: phoneIndex >= 0 ? (cells[phoneIndex]?.trim() ?? "") : "",
+      province: provinceIndex >= 0 ? (cells[provinceIndex]?.trim() ?? "") : "",
       sourceLine: lineIndex + 1,
     });
   }

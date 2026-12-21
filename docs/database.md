@@ -38,6 +38,7 @@ Multi-statement writes go through `runInTransaction`, which calls the Rust `db_t
 | 26      | Partial payments on sales (`balance_due`, `payment_status`)                                           |
 | 27      | Afghani and dollar money: typed rate on sales, purchases and orders; line price currency and cost     |
 | 28      | Owner recovery code (`users.recovery_code_hash`) for resetting a forgotten password                   |
+| 29      | Customer province: copy the old city into `customers.province` where it is empty                      |
 
 ## Money and currencies
 

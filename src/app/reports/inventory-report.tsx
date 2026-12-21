@@ -100,7 +100,6 @@ function SummaryCard({
 
 function ProductCell({ row }: { row: InventoryReportRow }) {
   const { t } = useI18n();
-  const codes = [row.sku, row.barcode].filter(Boolean).join(" · ");
   return (
     <div className="min-w-40">
       <div className="flex flex-wrap items-center gap-2 font-medium">
@@ -109,11 +108,6 @@ function ProductCell({ row }: { row: InventoryReportRow }) {
           <Badge variant="outline">{t("products.condition.used")}</Badge>
         ) : null}
       </div>
-      {codes ? (
-        <div className="text-muted-foreground text-xs">
-          {t("reports.inventory.code", { code: codes })}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -240,8 +234,6 @@ export function InventoryReport() {
   const exportCsv = () => {
     const headers = [
       t("reports.inventory.col.product"),
-      t("reports.inventory.col.sku"),
-      t("reports.inventory.col.barcode"),
       t("reports.inventory.col.onHand"),
       t("currency.label"),
       t("products.costPrice"),
@@ -367,9 +359,7 @@ export function InventoryReport() {
             emptyMessage={
               loading ? t("common.loading") : t("reports.inventory.empty")
             }
-            getSearchText={(row) =>
-              [row.name, row.sku, row.barcode].filter(Boolean).join(" ")
-            }
+            getSearchText={(row) => row.name}
             initialSorting={[{ desc: false, id: "status" }]}
             pageSize={50}
             tableClassName="min-w-[760px]"

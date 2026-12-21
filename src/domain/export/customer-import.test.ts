@@ -11,6 +11,16 @@ describe("parseCustomerImportCsv", () => {
     expect(rows[0]?.phone).toBe("0700123456");
   });
 
+  it("reads the province column", () => {
+    const rows = parseCustomerImportCsv("name,province\nAhmad,بلخ");
+    expect(rows[0]?.province).toBe("بلخ");
+  });
+
+  it("uses the old city column when a file has no province", () => {
+    const rows = parseCustomerImportCsv("name,city\nAhmad,هرات");
+    expect(rows[0]?.province).toBe("هرات");
+  });
+
   it("requires name column", () => {
     expect(() => parseCustomerImportCsv("phone\n123")).toThrow(
       "data.import.customers.invalidCsv"

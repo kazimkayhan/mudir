@@ -12,7 +12,6 @@ const daysAgo = (days: number) =>
 const baseRow = (
   overrides: Partial<InventoryReportSourceRow>
 ): InventoryReportSourceRow => ({
-  barcode: null,
   condition: "new",
   costPrice: 100,
   createdAt: daysAgo(200),
@@ -22,7 +21,6 @@ const baseRow = (
   name: "Tea",
   onHandQty: 50,
   salePrice: 150,
-  sku: null,
   soldInWindow: 30,
   ...overrides,
 });

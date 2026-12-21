@@ -135,6 +135,7 @@ export function ProductImportDialog({
       toastSuccess(
         t("products.import.result", {
           imported: result.imported,
+          merged: result.merged,
           skippedDuplicates: result.skippedDuplicates,
           skippedInvalid: result.skippedInvalid,
           skippedLines: preview.skippedLines,
@@ -158,7 +159,7 @@ export function ProductImportDialog({
       }}
       open={open}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("products.import.title")}</DialogTitle>
         </DialogHeader>

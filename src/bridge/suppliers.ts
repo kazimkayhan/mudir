@@ -9,13 +9,10 @@ import { runInTransaction } from "@/lib/run-in-transaction";
 
 const supplierRowSchema = z.object({
   address: z.string().nullable(),
-  bank_details: z.string().nullable(),
   country: z.string().nullable(),
   created_at: z.string(),
   currency: z.string().nullable(),
-  email: z.string().nullable(),
   id: z.string(),
-  lead_time_days: z.coerce.number().nullable(),
   name: z.string(),
   phone: z.string().nullable(),
 });
@@ -23,18 +20,18 @@ const supplierRowSchema = z.object({
 export type SupplierRow = z.infer<typeof supplierRowSchema>;
 
 const SUPPLIER_SELECT =
-  "SELECT id, name, phone, country, currency, email, address, lead_time_days, bank_details, created_at FROM suppliers";
+  "SELECT id, name, phone, country, currency, address, created_at FROM suppliers";
+
+const blankToNull = (value: string | undefined): string | null =>
+  value?.trim() || null;
 
 function normalizeSupplierInput(input: SupplierWriteInput) {
   return {
-    address: input.address?.trim() || null,
-    bank_details: input.bankDetails?.trim() || null,
-    country: input.country?.trim() || null,
+    address: blankToNull(input.address),
+    country: blankToNull(input.country),
     currency: input.currency ?? null,
-    email: input.email?.trim() || null,
-    lead_time_days: input.leadTimeDays ?? null,
     name: input.name.trim(),
-    phone: input.phone?.trim() || null,
+    phone: blankToNull(input.phone),
   };
 }
 
@@ -61,18 +58,15 @@ export async function insertSupplier(raw: unknown): Promise<{ id: string }> {
   await runInTransaction(async (db) => {
     await db.execute(
       `INSERT INTO suppliers (
-        id, name, phone, country, currency, email, address, lead_time_days, bank_details, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        id, name, phone, country, currency, address, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         id,
         values.name,
         values.phone,
         values.country,
         values.currency ?? "AFN",
-        values.email,
         values.address,
-        values.lead_time_days,
-        values.bank_details,
         now,
       ]
     );
@@ -96,27 +90,26 @@ export async function updateSupplier(
   const input = supplierWriteSchema.parse(raw);
   const values = normalizeSupplierInput(input);
   const operatorId = await requireOperatorId();
+  // A field left out of the input keeps its saved value (the quick edit on
+  // the purchases page only sends name and phone); "" clears it.
   await runInTransaction(async (db) => {
     await db.execute(
       `UPDATE suppliers SET
         name = $1,
-        phone = $2,
-        country = $3,
-        currency = COALESCE($4, currency),
-        email = $5,
-        address = $6,
-        lead_time_days = $7,
-        bank_details = $8
+        phone = CASE WHEN $2 THEN $3 ELSE phone END,
+        country = CASE WHEN $4 THEN $5 ELSE country END,
+        address = CASE WHEN $6 THEN $7 ELSE address END,
+        currency = COALESCE($8, currency)
       WHERE id = $9`,
       [
         values.name,
+        input.phone === undefined ? 0 : 1,
         values.phone,
+        input.country === undefined ? 0 : 1,
         values.country,
-        values.currency,
-        values.email,
+        input.address === undefined ? 0 : 1,
         values.address,
-        values.lead_time_days,
-        values.bank_details,
+        values.currency,
         raw.id,
       ]
     );

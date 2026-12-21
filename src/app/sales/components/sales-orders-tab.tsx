@@ -16,6 +16,10 @@ import { listProducts } from "@/bridge/products";
 import { UsdRateField } from "@/components/currency-fields";
 import { DataTable } from "@/components/data-table";
 import { ProductCombobox } from "@/components/product-combobox";
+import {
+  customerOptions,
+  SearchableSelect,
+} from "@/components/searchable-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -248,18 +252,13 @@ export function SalesOrdersTab({ onChanged }: SalesOrdersTabProps) {
             <Label htmlFor="sales-orders-tab-customers-title">
               {t("customers.title")}
             </Label>
-            <Select onValueChange={setCustomerId} value={customerId}>
-              <SelectTrigger id="sales-orders-tab-customers-title">
-                <SelectValue placeholder="—" />
-              </SelectTrigger>
-              <SelectContent>
-                {customers.map((customer) => (
-                  <SelectItem key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              id="sales-orders-tab-customers-title"
+              onValueChange={setCustomerId}
+              options={customerOptions(customers)}
+              placeholder="—"
+              value={customerId}
+            />
           </Field>
           <Field>
             <Label htmlFor="sales-orders-tab-orders-sourceLabel">

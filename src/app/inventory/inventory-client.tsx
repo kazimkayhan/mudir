@@ -129,13 +129,6 @@ export function InventoryClient() {
         header: t("inventory.col.type"),
       },
       { accessorKey: "quantity_delta", header: t("inventory.col.delta") },
-      {
-        accessorKey: "ref_id",
-        cell: ({ getValue }) => (
-          <span className="font-mono text-xs">{getValue() as string}</span>
-        ),
-        header: t("purchases.reference"),
-      },
     ],
     [t]
   );
@@ -248,7 +241,6 @@ export function InventoryClient() {
               [
                 movement.product_name ?? movement.product_id,
                 movement.type,
-                movement.ref_id,
               ].join(" ")
             }
             tableClassName="min-w-[640px]"

@@ -63,7 +63,6 @@ export async function insertImportShipment(input: {
   customsDeclarationNo?: string;
   foreignInvoiceRef?: string;
   originCountry?: string;
-  reference: string;
   supplierId?: string;
 }): Promise<{ id: string }> {
   if (!isTauri()) {
@@ -79,7 +78,9 @@ export async function insertImportShipment(input: {
        VALUES ($1, $2, $3, $4, $5, $6, 'in_transit', 0, 0, 0, 0, 0, 'AFN', 1, NULL, $7, $7)`,
       [
         id,
-        input.reference.trim(),
+        // The column is NOT NULL from an older design; shipments no longer
+        // have a reference, so store an empty one.
+        "",
         input.supplierId ?? null,
         input.foreignInvoiceRef ?? null,
         input.originCountry ?? null,

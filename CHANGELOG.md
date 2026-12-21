@@ -4,10 +4,11 @@
 
 ### Added
 
+- Customer, supplier and product dropdowns have a search box (name, phone or description), so long lists stay usable.
+- Customer CSV import reads a `province` column, so an exported file imports back fully.
 - Inventory report (Reports, «موجودی کالا» tab): stock, value at cost and sale price, 30-day sales, days of stock left and an out of stock, low or slow-moving status for every product, with CSV export.
 - Reports period selector: 7, 30 or 90 days.
 - Print button on the receipt after a sale (prints only the receipt, 80 mm wide).
-- Barcode and product code fields when adding or editing a product, with a check that a barcode is not already used.
 - Purchases record how much was paid on delivery (defaults to the full amount), so cash purchases no longer show as supplier debt.
 - Dashboard shows out-of-stock and low-stock counts, this month's expenses, and a large «فروش جدید» button.
 - Forgotten owner password: setup shows a one-time recovery code to write down. «رمز را فراموش کرده‌اید؟» on the login screen takes that code and a new password, then shows a fresh code. A wrong password or a lockout also shows this link. Owners can make a new code in Settings («کد بازیابی رمز»); existing installs should do this once.
@@ -15,6 +16,8 @@
 
 ### Fixed
 
+- Editing a customer erased their address and note; editing a supplier's name or phone on the purchases page erased their country and address.
+- Dialogs taller than the screen (small laptops) now scroll inside the window, and wide dialogs (import, purchase details) open at their intended width.
 - The daily automatic backup only ran once a store name was set; it now runs on every install.
 - Dollar amounts were added to afghani amounts as if they were the same money. Reports now convert each sale, expense and cost at the rate saved on it.
 - Net sales subtracted returned sales twice, so a returned sale lowered the total by its amount again.
@@ -27,6 +30,14 @@
 - Expense amounts were labelled «قیمت فروش».
 - Purchase quantity started at 0 and the error said «تعداد باید صفر یا بیشتر باشد».
 - Two quick supplier payments could both pass the balance check; the check now runs inside the write transaction.
+- Importing a product file with two rows of the same name kept only the first; the rows are now combined into one product and their stock added. The result message counts them.
+- Dropdown search matched hidden record ids, so typing digits like «07» listed unrelated customers. It now searches only names, phones and descriptions, and treats Dari and English digits and Arabic «ي/ك» as the same.
+- A dropdown whose chosen item was not in the list showed an empty box instead of its placeholder.
+- Customer CSV files exported before the province change (with a `city` column) import their city as the province.
+- In long dialogs the close button scrolled out of view; it now stays at the top, and opening a dialog puts the cursor in its first field.
+- The customer dialog said «افزودن» when editing, and kept the previous error when reopened.
+- Save buttons showed «در حال بارگذاری…» while saving; they now say «در حال ذخیره…».
+- Phone fields open the number keypad on touch screens, the customer list search also finds province, and stock in the product dropdown shows Dari digits.
 
 ### Changed
 
@@ -44,6 +55,11 @@
 
 ### Removed
 
+- Product barcode and product code: gone from the product form, checkout search, inventory report and product CSV. Products are found by name; importing a stock file matches existing products by name.
+- Customer licence number and email, and the city field (replaced by a province field with the 34 provinces as suggestions; existing cities were copied into it). The customer form now has an address field.
+- Supplier email, bank details and delivery time.
+- Reference numbers everywhere: purchases, supplier payments, import shipments (listed by date and supplier instead) and the reference column of the stock changes table.
+- The product file import no longer needs a Code column.
 - Licensing: the activation screen, licence keys and expiry, the licence card in Settings, the expiry banner, the `issue-license` and `build:release` scripts, and the Rust licence check. The app opens straight to welcome, setup or login.
 - Extra users and roles: Settings no longer adds cashiers, every menu item is shown, and only the owner account can sign in.
 - Company and store profile: legal and trade name, import licence number, company email, website, store name, address, phone, logo, stamp and signature. Setup asks only for the account; receipts and the login screen show «مدیر». Backups no longer include the company folder.

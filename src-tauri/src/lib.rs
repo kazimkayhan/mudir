@@ -250,7 +250,7 @@ fn backup_before_pending_migrations(app: &tauri::AppHandle) {
 }
 
 /// Must equal the highest migration version in [`sql_migrations`] (checked by a test).
-pub(crate) const EXPECTED_SCHEMA_VERSION: i64 = 28;
+pub(crate) const EXPECTED_SCHEMA_VERSION: i64 = 29;
 
 pub(crate) fn read_schema_version(db_path: &PathBuf) -> Result<i64, String> {
   if !db_path.exists() {
@@ -961,6 +961,17 @@ fn sql_migrations() -> Vec<Migration> {
       // one-time recovery code shown at setup. Only its bcrypt hash is kept.
       sql: "ALTER TABLE users ADD COLUMN recovery_code_hash TEXT;
     UPDATE schema_meta SET value = '28' WHERE key = 'version';",
+      kind: MigrationKind::Up,
+    },
+    Migration {
+      version: 29,
+      description: "customer_province",
+      // Customers show a province (ولایت, column added in an earlier
+      // migration) instead of a city; the old city value is the best
+      // starting guess. city, email and license_number stay in the table but
+      // are no longer read or written.
+      sql: "UPDATE customers SET province = COALESCE(NULLIF(trim(province), ''), NULLIF(trim(city), ''));
+    UPDATE schema_meta SET value = '29' WHERE key = 'version';",
       kind: MigrationKind::Up,
     },
   ]

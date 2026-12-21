@@ -75,7 +75,6 @@ describe("stockReportRowToProductInput", () => {
       salePriceMode: "same_as_cost",
     });
     expect(product).toMatchObject({
-      barcode: "32",
       cost_price: 22,
       currency: "USD",
       name: "Camera XS T60",

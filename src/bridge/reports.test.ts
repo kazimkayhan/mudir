@@ -17,7 +17,6 @@ describe("inventoryReportCsv", () => {
     const csv = inventoryReportCsv(
       [
         {
-          barcode: "123",
           condition: "new",
           costPrice: 10,
           createdAt: "2026-01-01T00:00:00.000Z",
@@ -29,7 +28,6 @@ describe("inventoryReportCsv", () => {
           name: 'Tea, "green"',
           onHandQty: 4,
           salePrice: 15,
-          sku: null,
           soldInWindow: 0,
           status: "ok",
           stockCostValue: 40,
@@ -41,7 +39,7 @@ describe("inventoryReportCsv", () => {
     );
     expect(csv.startsWith("\uFEFFname,qty\n")).toBe(true);
     expect(csv).toContain(
-      '"Tea, ""green""",,123,4,AFN,10,15,40,60,0,2026-12-01,کافی'
+      '"Tea, ""green""",4,AFN,10,15,40,60,0,2026-12-01,کافی'
     );
   });
 });

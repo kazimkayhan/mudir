@@ -11,18 +11,15 @@ import {
   UsdRateField,
 } from "@/components/currency-fields";
 import { PaymentMethodSelect } from "@/components/payment-method-select";
+import {
+  customerOptions,
+  SearchableSelect,
+} from "@/components/searchable-select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { CurrencyCode } from "@/domain/money/currency";
 import { convertMoney } from "@/domain/money/currency";
 import type { PaymentCapContext } from "@/domain/sales/checkout-payment";
@@ -232,24 +229,14 @@ export function SalePaymentPanel({
         <div className="grid gap-3">
           <Field>
             <Label htmlFor={ids.customer}>{t("pos.customer")}</Label>
-            <Select
-              onValueChange={(value) => {
-                onCustomerChange(value === "__none__" ? "" : value);
-              }}
-              value={customerId || "__none__"}
-            >
-              <SelectTrigger id={ids.customer}>
-                <SelectValue placeholder={t("common.none")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">{t("common.none")}</SelectItem>
-                {customers.map((customer) => (
-                  <SelectItem key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              id={ids.customer}
+              noneLabel={t("common.none")}
+              onValueChange={onCustomerChange}
+              options={customerOptions(customers)}
+              placeholder={t("common.none")}
+              value={customerId}
+            />
           </Field>
 
           <Field>

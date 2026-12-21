@@ -31,7 +31,6 @@ import {
 import { Field, FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NumberInput } from "@/components/ui/number-input";
 import {
   Table,
   TableBody,
@@ -72,7 +71,6 @@ export function SuppliersClient() {
   const { t } = useI18n();
   const nameId = useId();
   const phoneId = useId();
-  const emailId = useId();
   const [suppliers, setSuppliers] = useState<SupplierWithAp[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,10 +79,7 @@ export function SuppliersClient() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [country, setCountry] = useState("");
-  const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
-  const [leadTimeDays, setLeadTimeDays] = useState(0);
-  const [bankDetails, setBankDetails] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
 
@@ -120,10 +115,7 @@ export function SuppliersClient() {
     setName("");
     setPhone("");
     setCountry("");
-    setEmail("");
     setAddress("");
-    setLeadTimeDays(0);
-    setBankDetails("");
   };
 
   const openCreate = () => {
@@ -137,10 +129,7 @@ export function SuppliersClient() {
     setName(supplier.name);
     setPhone(supplier.phone ?? "");
     setCountry(supplier.country ?? "");
-    setEmail(supplier.email ?? "");
     setAddress(supplier.address ?? "");
-    setLeadTimeDays(supplier.lead_time_days ?? 0);
-    setBankDetails(supplier.bank_details ?? "");
     setDialogOpen(true);
   };
 
@@ -150,12 +139,9 @@ export function SuppliersClient() {
     try {
       const payload = {
         address,
-        bankDetails,
         country,
-        email,
-        leadTimeDays: leadTimeDays > 0 ? leadTimeDays : undefined,
         name: name.trim(),
-        phone: phone.trim() || undefined,
+        phone,
       };
       if (editSupplier) {
         await updateSupplier({ ...payload, id: editSupplier.id });
@@ -224,22 +210,6 @@ export function SuppliersClient() {
         return value && value.length > 0 ? value : "—";
       },
       header: t("suppliers.country"),
-    },
-    {
-      accessorKey: "email",
-      cell: ({ getValue }) => {
-        const value = getValue() as string | null;
-        return value && value.length > 0 ? value : "—";
-      },
-      header: t("auth.email"),
-    },
-    {
-      accessorKey: "lead_time_days",
-      cell: ({ getValue }) => {
-        const value = getValue() as number | null;
-        return value === null ? "—" : String(value);
-      },
-      header: t("suppliers.leadTimeDays"),
     },
     {
       cell: ({ row }) =>
@@ -354,7 +324,6 @@ export function SuppliersClient() {
                   supplier.name,
                   supplier.phone ?? "",
                   supplier.country ?? "",
-                  supplier.email ?? "",
                   supplier.address ?? "",
                 ].join(" ")
               }
@@ -373,7 +342,7 @@ export function SuppliersClient() {
       </p>
 
       <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {t(
@@ -400,24 +369,12 @@ export function SuppliersClient() {
               <Input
                 dir="auto"
                 id={phoneId}
+                inputMode="tel"
                 onChange={(e) => {
                   setPhone(e.target.value);
                 }}
+                type="tel"
                 value={phone}
-              />
-            </Field>
-            <Field>
-              <Label htmlFor={emailId}>{t("auth.email")}</Label>
-              <Input
-                autoComplete="off"
-                dir="ltr"
-                id={emailId}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                }}
-                spellCheck={false}
-                type="email"
-                value={email}
               />
             </Field>
             <Field>
@@ -445,31 +402,6 @@ export function SuppliersClient() {
                 }}
                 rows={2}
                 value={address}
-              />
-            </Field>
-            <Field>
-              <Label htmlFor="suppliers-suppliers-leadTimeDays">
-                {t("suppliers.leadTimeDays")}
-              </Label>
-              <NumberInput
-                id="suppliers-suppliers-leadTimeDays"
-                min={0}
-                onValueChange={setLeadTimeDays}
-                value={leadTimeDays}
-              />
-            </Field>
-            <Field>
-              <Label htmlFor="suppliers-suppliers-bankDetails">
-                {t("suppliers.bankDetails")}
-              </Label>
-              <Textarea
-                dir="auto"
-                id="suppliers-suppliers-bankDetails"
-                onChange={(e) => {
-                  setBankDetails(e.target.value);
-                }}
-                rows={3}
-                value={bankDetails}
               />
             </Field>
           </FieldGroup>
@@ -504,7 +436,7 @@ export function SuppliersClient() {
         }}
         open={detailId !== null}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {detailSupplier?.name ?? t("suppliers.title")}
@@ -516,10 +448,6 @@ export function SuppliersClient() {
                 <div>
                   <dt className="text-muted-foreground">{t("common.phone")}</dt>
                   <dd>{detailSupplier.phone ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">{t("auth.email")}</dt>
-                  <dd>{detailSupplier.email ?? "—"}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">
@@ -535,16 +463,6 @@ export function SuppliersClient() {
                     {detailSupplier.currency
                       ? currencyLabel(parseCurrency(detailSupplier.currency))
                       : "—"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">
-                    {t("suppliers.leadTimeDays")}
-                  </dt>
-                  <dd>
-                    {detailSupplier.lead_time_days === null
-                      ? "—"
-                      : detailSupplier.lead_time_days}
                   </dd>
                 </div>
                 <div>
@@ -566,14 +484,6 @@ export function SuppliersClient() {
                     {detailSupplier.address ?? "—"}
                   </dd>
                 </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-muted-foreground">
-                    {t("suppliers.bankDetails")}
-                  </dt>
-                  <dd className="whitespace-pre-wrap">
-                    {detailSupplier.bank_details ?? "—"}
-                  </dd>
-                </div>
               </dl>
 
               <div>
@@ -584,7 +494,6 @@ export function SuppliersClient() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>{t("purchases.reference")}</TableHead>
                         <TableHead>{t("purchases.totalCost")}</TableHead>
                         <TableHead>{t("suppliers.apBalance")}</TableHead>
                         <TableHead>{t("inventory.col.date")}</TableHead>
@@ -593,7 +502,6 @@ export function SuppliersClient() {
                     <TableBody>
                       {purchases.map((purchase) => (
                         <TableRow key={purchase.id}>
-                          <TableCell>{purchase.reference ?? "—"}</TableCell>
                           <TableCell>
                             {formatMoney(
                               purchase.total_cost,

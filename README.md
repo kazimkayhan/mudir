@@ -4,7 +4,7 @@ Offline retail management for Afghan **فروشگاه** stores: in-store sales, 
 
 ## Features (v1.0)
 
-- In-store sales (`/sales`, checkout tab): a barcode scan field, split and partial payments, receipts headed «مدیر» with the total written out in Dari
+- In-store sales (`/sales`, checkout tab): product search by name, split and partial payments, receipts headed «مدیر» with the total written out in Dari
 - Online orders (`/sales`, orders tab): phone, WhatsApp and web orders that become a sale when fulfilled
 - Products and inventory: prices, stock levels, product images and documents; every stock change is recorded as a movement in the same transaction as the sale or purchase
 - Customers: optional on sales and orders, required when a sale is left partly unpaid

@@ -19,6 +19,10 @@ import { listSuppliers } from "@/bridge/suppliers";
 import { PageTitle } from "@/components/app-icons";
 import { BillCurrencyFields } from "@/components/currency-fields";
 import { ProductCombobox } from "@/components/product-combobox";
+import {
+  SearchableSelect,
+  supplierOptions,
+} from "@/components/searchable-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,16 +34,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -53,7 +49,7 @@ import { needsUsdRate, parseCurrency, sumMoney } from "@/domain/money/currency";
 import type { TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/hooks";
 import { toastSuccess, toastTranslatedError } from "@/lib/app-toast";
-import { currencyLabel, formatMoney } from "@/lib/format";
+import { currencyLabel, formatDate, formatMoney } from "@/lib/format";
 import { isMudirDesktop } from "@/lib/runtime";
 import { translateError } from "@/lib/translate-error";
 
@@ -76,7 +72,6 @@ function shipmentStatusLabel(
 export function ImportShipmentsClient() {
   const { t } = useI18n();
   const uid = useId();
-  const refId = `${uid}-ref`;
   const supplierIdField = `${uid}-supplier`;
 
   const [rows, setRows] = useState<ImportShipmentRow[]>([]);
@@ -86,7 +81,6 @@ export function ImportShipmentsClient() {
   const [busy, setBusy] = useState(false);
 
   const [newOpen, setNewOpen] = useState(false);
-  const [newRef, setNewRef] = useState("");
   const [newSupplierId, setNewSupplierId] = useState("");
 
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -147,19 +141,13 @@ export function ImportShipmentsClient() {
   };
 
   const createShipment = async () => {
-    if (!newRef.trim()) {
-      setError(t("importShipments.referenceRequired"));
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
-      await insertImportShipment({
-        reference: newRef.trim(),
-        ...(newSupplierId ? { supplierId: newSupplierId } : {}),
-      });
+      await insertImportShipment(
+        newSupplierId ? { supplierId: newSupplierId } : {}
+      );
       setNewOpen(false);
-      setNewRef("");
       setNewSupplierId("");
       toastSuccess(t("importShipments.toast.created"));
       await load();
@@ -238,7 +226,6 @@ export function ImportShipmentsClient() {
           unitCost: line.unitCost,
         })),
         ...(detail?.supplier_id ? { supplierId: detail.supplier_id } : {}),
-        reference: detail?.reference,
       });
       toastSuccess(t("importShipments.toast.received"));
       setDetailId(null);
@@ -285,7 +272,7 @@ export function ImportShipmentsClient() {
         <TableHeader>
           <TableRow>
             <TableHead>{t("common.status")}</TableHead>
-            <TableHead>{t("importShipments.reference")}</TableHead>
+            <TableHead>{t("inventory.col.date")}</TableHead>
             <TableHead>{t("suppliers.title")}</TableHead>
             <TableHead>{t("importShipments.overhead")}</TableHead>
           </TableRow>
@@ -312,7 +299,7 @@ export function ImportShipmentsClient() {
                     {shipmentStatusLabel(row.status, t)}
                   </Badge>
                 </TableCell>
-                <TableCell>{row.reference}</TableCell>
+                <TableCell>{formatDate(row.created_at)}</TableCell>
                 <TableCell>{row.supplier_name ?? "—"}</TableCell>
                 <TableCell>
                   {formatMoney(
@@ -333,32 +320,20 @@ export function ImportShipmentsClient() {
           </DialogHeader>
           <FieldGroup>
             <Field>
-              <Label htmlFor={refId}>{t("importShipments.reference")}</Label>
-              <Input
-                id={refId}
-                onChange={(e) => setNewRef(e.target.value)}
-                value={newRef}
-              />
-            </Field>
-            <Field>
               <Label htmlFor={supplierIdField}>{t("suppliers.title")}</Label>
-              <Select onValueChange={setNewSupplierId} value={newSupplierId}>
-                <SelectTrigger id={supplierIdField}>
-                  <SelectValue placeholder={t("common.none")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {suppliers.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                id={supplierIdField}
+                noneLabel={t("common.none")}
+                onValueChange={setNewSupplierId}
+                options={supplierOptions(suppliers)}
+                placeholder={t("common.none")}
+                value={newSupplierId}
+              />
             </Field>
           </FieldGroup>
           <DialogFooter>
             <Button disabled={busy} onClick={createShipment} type="button">
-              {busy ? t("common.loading") : t("common.save")}
+              {busy ? t("common.saving") : t("common.save")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -373,10 +348,10 @@ export function ImportShipmentsClient() {
         }}
         open={Boolean(detailId)}
       >
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {detail?.reference ?? t("importShipments.title")}
+              {detail?.supplier_name ?? t("importShipments.title")}
             </DialogTitle>
           </DialogHeader>
 
@@ -457,7 +432,7 @@ export function ImportShipmentsClient() {
                 type="button"
                 variant="outline"
               >
-                {busy ? t("common.loading") : t("importShipments.saveCosts")}
+                {busy ? t("common.saving") : t("importShipments.saveCosts")}
               </Button>
 
               {detail.status === "received" ? (
